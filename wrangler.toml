@@ -1,0 +1,21 @@
+name = "zahi-school"
+main = "src/worker.js"
+compatibility_date = "2024-11-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zahi_school"
+# Cloudflare dashboard mein D1 database banane ke baad us ka ID yahan likhein
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# SETUP_KEY ek secret hai (naya school banane ki chaabi).
+# Cloudflare dashboard > Worker > Settings > Variables and Secrets mein daalein.
+
+[[rules]]
+type = "Text"
+globs = ["**/*.sql"]
+fallthrough = true
