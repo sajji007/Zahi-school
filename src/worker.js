@@ -41,13 +41,30 @@ async function newUser(db, school_id, role, name, phone, pass) {
     .bind(school_id, role, name, normPhone(phone), h, salt).run();
 }
 
+// Column changes to existing tables. Append only; never edit an old entry.
+const MIGRATIONS = [
+  ['ALTER TABLE students ADD COLUMN dob TEXT', 'ALTER TABLE students ADD COLUMN gender TEXT', 'ALTER TABLE students ADD COLUMN address TEXT',
+   'ALTER TABLE students ADD COLUMN adm_no TEXT', 'ALTER TABLE students ADD COLUMN adm_date TEXT'],
+  ['ALTER TABLE schools ADD COLUMN color TEXT', 'ALTER TABLE schools ADD COLUMN phone TEXT', 'ALTER TABLE schools ADD COLUMN address TEXT'],
+];
 let schemaReady = false;
 async function ensureSchema(db) {
   if (schemaReady) return;
   const stmts = SCHEMA.split(';').map(s => s.replace(/--.*$/gm, '').trim()).filter(Boolean);
   await db.batch(stmts.map(s => db.prepare(s)));
+  const row = await db.prepare("SELECT v FROM meta WHERE school_id = 0 AND k = 'schema'").first();
+  let v = row ? +row.v : 0;
+  while (v < MIGRATIONS.length) {
+    for (const q of MIGRATIONS[v]) {
+      try { await db.prepare(q).run(); } catch (e) { if (!/duplicate column/i.test(String(e.message))) throw e; }
+    }
+    v++;
+    await db.prepare("INSERT INTO meta (school_id, k, v) VALUES (0, 'schema', ?) ON CONFLICT(school_id, k) DO UPDATE SET v = excluded.v").bind(String(v)).run();
+  }
   schemaReady = true;
 }
+const daysAgo = n => { const d = pkNow(); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+const mustClass = async (db, user, id) => !!(await db.prepare('SELECT id FROM classes WHERE id = ? AND school_id = ?').bind(id, user.school_id).first());
 
 async function auth(req, db) {
   const h = req.headers.get('authorization') || '';
@@ -103,7 +120,7 @@ on('POST', '/api/logout', ANY, async ({ db, user }) => {
   return json({ ok: true });
 });
 on('GET', '/api/me', ANY, async ({ db, user }) => {
-  const school = await db.prepare('SELECT id, name FROM schools WHERE id = ?').bind(user.school_id).first();
+  const school = await db.prepare('SELECT id, name, color, phone, address FROM schools WHERE id = ?').bind(user.school_id).first();
   const { results: classes } = await db.prepare('SELECT id, name FROM classes WHERE school_id = ? ORDER BY name').bind(user.school_id).all();
   return json({ user: { id: user.id, role: user.role, name: user.name, phone: user.phone }, school, classes, today: today(), months: lastMonths() });
 });
@@ -119,7 +136,8 @@ on('POST', '/api/password', ANY, async ({ db, user, body }) => {
 // --- admin: school, classes, teachers ---
 on('POST', '/api/school', ADMIN, async ({ db, user, body }) => {
   if (!body.name) return fail('نام لکھیں');
-  await db.prepare('UPDATE schools SET name = ? WHERE id = ?').bind(body.name, user.school_id).run();
+  const color = /^#[0-9a-fA-F]{6}$/.test(body.color || '') ? body.color : null;
+  await db.prepare('UPDATE schools SET name = ?, color = ?, phone = ?, address = ? WHERE id = ?').bind(body.name, color, body.phone || '', body.address || '', user.school_id).run();
   return json({ ok: true });
 });
 on('POST', '/api/classes', ADMIN, async ({ db, user, body }) => {
@@ -183,17 +201,19 @@ on('GET', '/api/students', STAFF, async ({ db, user, url }) => {
 });
 on('POST', '/api/students', ADMIN, async ({ db, user, body }) => {
   const { id, class_id, name, father, phone, roll, fee } = body;
+  const ex = [body.dob || null, body.gender || null, body.address || null, body.adm_no || null, body.adm_date || null];
   if (!class_id || !name || !father || !phone) return fail('تمام ضروری خانے بھریں');
   const cls = await db.prepare('SELECT id FROM classes WHERE id = ? AND school_id = ?').bind(class_id, user.school_id).first();
   if (!cls) return fail('کلاس نہیں ملی');
   const ph = normPhone(phone);
   let newId = id;
   if (id) {
-    await db.prepare('UPDATE students SET class_id=?, name=?, father=?, phone=?, roll=?, fee=? WHERE id=? AND school_id=?')
-      .bind(class_id, name, father, ph, roll || null, +fee || 0, id, user.school_id).run();
+    await db.prepare('UPDATE students SET class_id=?, name=?, father=?, phone=?, roll=?, fee=?, dob=?, gender=?, address=?, adm_no=?, adm_date=? WHERE id=? AND school_id=?')
+      .bind(class_id, name, father, ph, roll || null, +fee || 0, ...ex, id, user.school_id).run();
   } else {
-    const r = await db.prepare('INSERT INTO students (school_id, class_id, name, father, phone, roll, fee) VALUES (?,?,?,?,?,?,?)')
-      .bind(user.school_id, class_id, name, father, ph, roll || null, +fee || 0).run();
+    if (!ex[4]) ex[4] = today();
+    const r = await db.prepare('INSERT INTO students (school_id, class_id, name, father, phone, roll, fee, dob, gender, address, adm_no, adm_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(user.school_id, class_id, name, father, ph, roll || null, +fee || 0, ...ex).run();
     newId = r.meta.last_row_id;
   }
   // parent account for this phone (one per phone per school)
@@ -365,6 +385,167 @@ on('DELETE', '/api/announcements/:id', ADMIN, async ({ db, user, p }) => {
   return json({ ok: true });
 });
 
+// --- promote a whole class ---
+on('POST', '/api/promote', ADMIN, async ({ db, user, body }) => {
+  if (!(await mustClass(db, user, body.from)) || !(await mustClass(db, user, body.to))) return fail('کلاس نہیں ملی');
+  if (+body.from === +body.to) return fail('دونوں کلاسیں ایک ہی ہیں');
+  const r = await db.prepare('UPDATE students SET class_id = ? WHERE class_id = ? AND school_id = ? AND active = 1').bind(body.to, body.from, user.school_id).run();
+  return json({ moved: r.meta.changes });
+});
+
+// --- timetable ---
+on('GET', '/api/timetable', STAFF, async ({ db, user, url }) => {
+  const { results } = await db.prepare('SELECT day, period, subject, teacher, time FROM timetable WHERE school_id = ? AND class_id = ? ORDER BY day, period')
+    .bind(user.school_id, url.searchParams.get('class_id')).all();
+  return json(results);
+});
+on('POST', '/api/timetable', ADMIN, async ({ db, user, body }) => {
+  if (!(await mustClass(db, user, body.class_id))) return fail('کلاس نہیں ملی');
+  const rows = (body.rows || []).filter(r => r.subject && r.day >= 1 && r.day <= 6 && r.period >= 1 && r.period <= 10);
+  await db.batch([
+    db.prepare('DELETE FROM timetable WHERE school_id = ? AND class_id = ?').bind(user.school_id, body.class_id),
+    ...rows.map(r => db.prepare('INSERT INTO timetable (school_id, class_id, day, period, subject, teacher, time) VALUES (?,?,?,?,?,?,?)')
+      .bind(user.school_id, body.class_id, +r.day, +r.period, String(r.subject), String(r.teacher || ''), String(r.time || ''))),
+  ]);
+  return json({ ok: true });
+});
+
+// --- expenses ---
+on('GET', '/api/expenses', ADMIN, async ({ db, user, url }) => {
+  const m = url.searchParams.get('month') || thisMonth();
+  const [ex, inc] = await db.batch([
+    db.prepare('SELECT * FROM expenses WHERE school_id = ? AND date LIKE ? ORDER BY date DESC, id DESC').bind(user.school_id, m + '%'),
+    db.prepare('SELECT COALESCE(SUM(amount),0) amt FROM fees WHERE school_id = ? AND month = ?').bind(user.school_id, m),
+  ]);
+  return json({ month: m, items: ex.results, income: inc.results[0].amt });
+});
+on('POST', '/api/expenses', ADMIN, async ({ db, user, body }) => {
+  const amt = Math.round(+body.amount);
+  if (!body.category || !(amt > 0)) return fail('قسم اور رقم لکھیں');
+  await db.prepare('INSERT INTO expenses (school_id, date, category, amount, note) VALUES (?,?,?,?,?)').bind(user.school_id, body.date || today(), body.category, amt, body.note || '').run();
+  return json({ ok: true });
+});
+on('DELETE', '/api/expenses/:id', ADMIN, async ({ db, user, p }) => {
+  await db.prepare('DELETE FROM expenses WHERE id = ? AND school_id = ?').bind(p.id, user.school_id).run();
+  return json({ ok: true });
+});
+
+// --- staff attendance ---
+on('GET', '/api/staff-att', ADMIN, async ({ db, user, url }) => {
+  const date = url.searchParams.get('date') || today();
+  const { results } = await db.prepare(`SELECT u.id, u.name, u.phone, a.status FROM users u LEFT JOIN staff_att a ON a.user_id = u.id AND a.date = ?
+    WHERE u.school_id = ? AND u.role = 'teacher' AND u.active = 1 ORDER BY u.name`).bind(date, user.school_id).all();
+  const { results: month } = await db.prepare(`SELECT user_id, SUM(CASE WHEN status='P' THEN 1 ELSE 0 END) p, COUNT(*) t FROM staff_att
+    WHERE school_id = ? AND date LIKE ? GROUP BY user_id`).bind(user.school_id, date.slice(0, 7) + '%').all();
+  const mm = Object.fromEntries(month.map(r => [r.user_id, r]));
+  return json({ date, staff: results.map(r => ({ ...r, month: mm[r.id] || { p: 0, t: 0 } })) });
+});
+on('POST', '/api/staff-att', ADMIN, async ({ db, user, body }) => {
+  const date = body.date || today();
+  if (date > today()) return fail('آنے والی تاریخ کی حاضری نہیں لگ سکتی');
+  const items = Object.entries(body.items || {}).filter(([, v]) => ['P', 'A', 'L'].includes(v));
+  const { results } = await db.prepare("SELECT id FROM users WHERE school_id = ? AND role = 'teacher'").bind(user.school_id).all();
+  const ok = new Set(results.map(r => r.id));
+  const st = items.filter(([k]) => ok.has(+k)).map(([k, v]) => db.prepare('INSERT INTO staff_att (school_id, user_id, date, status) VALUES (?,?,?,?) ON CONFLICT(user_id, date) DO UPDATE SET status = excluded.status').bind(user.school_id, +k, date, v));
+  if (st.length) await db.batch(st);
+  return json({ ok: true });
+});
+
+// --- leave applications (parent -> school) ---
+on('POST', '/api/leaves', ['parent'], async ({ db, user, body }) => {
+  const k = await db.prepare('SELECT id FROM students WHERE id = ? AND school_id = ? AND phone = ? AND active = 1').bind(body.student_id, user.school_id, user.phone).first();
+  if (!k) return fail('طالب علم نہیں ملا');
+  if (!body.from_date || !body.to_date || !body.reason) return fail('تاریخیں اور وجہ لکھیں');
+  if (body.to_date < body.from_date) return fail('آخری تاریخ پہلی تاریخ سے پہلے نہیں ہو سکتی');
+  await db.prepare('INSERT INTO leaves (school_id, student_id, from_date, to_date, reason, created) VALUES (?,?,?,?,?,?)').bind(user.school_id, k.id, body.from_date, body.to_date, String(body.reason).slice(0, 500), today()).run();
+  return json({ ok: true });
+});
+on('GET', '/api/leaves', STAFF, async ({ db, user, url }) => {
+  const st = url.searchParams.get('status') || 'pending';
+  const { results } = await db.prepare(`SELECT l.*, s.name, s.father, s.phone, c.name class_name FROM leaves l JOIN students s ON s.id = l.student_id JOIN classes c ON c.id = s.class_id
+    WHERE l.school_id = ? ${st === 'all' ? '' : 'AND l.status = ?'} ORDER BY l.id DESC LIMIT 100`).bind(...(st === 'all' ? [user.school_id] : [user.school_id, st])).all();
+  return json(results);
+});
+on('POST', '/api/leaves/:id', STAFF, async ({ db, user, p, body }) => {
+  if (!['approved', 'rejected'].includes(body.status)) return fail('غلط حالت');
+  const l = await db.prepare('SELECT * FROM leaves WHERE id = ? AND school_id = ?').bind(p.id, user.school_id).first();
+  if (!l) return fail('درخواست نہیں ملی', 404);
+  await db.prepare('UPDATE leaves SET status = ? WHERE id = ?').bind(body.status, l.id).run();
+  if (body.status === 'approved') {
+    const st = [];
+    for (let d = new Date(l.from_date + 'T00:00:00Z'); d <= new Date(l.to_date + 'T00:00:00Z') && st.length < 60; d.setUTCDate(d.getUTCDate() + 1)) {
+      if (d.getUTCDay() === 0) continue;
+      st.push(db.prepare("INSERT INTO attendance (school_id, student_id, date, status) VALUES (?,?,?,'L') ON CONFLICT(student_id, date) DO UPDATE SET status = 'L'")
+        .bind(user.school_id, l.student_id, d.toISOString().slice(0, 10)));
+    }
+    if (st.length) await db.batch(st);
+  }
+  return json({ ok: true });
+});
+
+// --- messages (parent -> school, school replies) ---
+on('POST', '/api/messages', ['parent'], async ({ db, user, body }) => {
+  const k = await db.prepare('SELECT id FROM students WHERE id = ? AND school_id = ? AND phone = ? AND active = 1').bind(body.student_id, user.school_id, user.phone).first();
+  if (!k || !body.text) return fail('پیغام لکھیں');
+  await db.prepare('INSERT INTO messages (school_id, student_id, text, date) VALUES (?,?,?,?)').bind(user.school_id, k.id, String(body.text).slice(0, 1000), today()).run();
+  return json({ ok: true });
+});
+on('GET', '/api/messages', ADMIN, async ({ db, user, url }) => {
+  const open = url.searchParams.get('open') !== '0';
+  const { results } = await db.prepare(`SELECT m.*, s.name, s.father, s.phone, c.name class_name FROM messages m JOIN students s ON s.id = m.student_id JOIN classes c ON c.id = s.class_id
+    WHERE m.school_id = ? ${open ? 'AND m.reply IS NULL' : ''} ORDER BY m.id DESC LIMIT 100`).bind(user.school_id).all();
+  return json(results);
+});
+on('POST', '/api/messages/:id/reply', ADMIN, async ({ db, user, p, body }) => {
+  if (!body.reply) return fail('جواب لکھیں');
+  await db.prepare('UPDATE messages SET reply = ?, reply_date = ? WHERE id = ? AND school_id = ?').bind(String(body.reply).slice(0, 1000), today(), p.id, user.school_id).run();
+  return json({ ok: true });
+});
+
+// --- smart insights for the principal ---
+on('GET', '/api/insights', ADMIN, async ({ db, user }) => {
+  const sid = user.school_id, m = thisMonth(), months = lastMonths(3), from7 = daysAgo(6), from6m = lastMonths(6)[5];
+  const [lowAtt, recent, fees, studs, marks, trend, feeTrend, exp, pend, msgs] = await db.batch([
+    db.prepare(`SELECT a.student_id id, SUM(CASE WHEN a.status='P' THEN 1 ELSE 0 END) p, COUNT(*) t FROM attendance a JOIN students s ON s.id = a.student_id AND s.active = 1
+      WHERE a.school_id = ? AND a.date LIKE ? GROUP BY a.student_id HAVING t >= 5 AND p * 1.0 / t < 0.75`).bind(sid, m + '%'),
+    db.prepare('SELECT student_id id, date, status FROM attendance WHERE school_id = ? AND date >= ? ORDER BY date DESC').bind(sid, daysAgo(14)),
+    db.prepare(`SELECT student_id id, month FROM fees WHERE school_id = ? AND month IN (?,?,?)`).bind(sid, ...months),
+    db.prepare('SELECT s.id, s.name, s.father, s.phone, s.class_id, s.adm_date, c.name class_name FROM students s JOIN classes c ON c.id = s.class_id WHERE s.school_id = ? AND s.active = 1').bind(sid),
+    db.prepare(`SELECT t.id tid, t.class_id, t.name, t.total, mk.student_id, mk.marks FROM tests t JOIN marks mk ON mk.test_id = t.id WHERE t.school_id = ?`).bind(sid),
+    db.prepare(`SELECT date, SUM(CASE WHEN status='P' THEN 1 ELSE 0 END) p, COUNT(*) t FROM attendance WHERE school_id = ? AND date >= ? GROUP BY date ORDER BY date`).bind(sid, from7),
+    db.prepare('SELECT month, SUM(amount) amt FROM fees WHERE school_id = ? AND month >= ? GROUP BY month ORDER BY month').bind(sid, from6m),
+    db.prepare('SELECT COALESCE(SUM(amount),0) amt FROM expenses WHERE school_id = ? AND date LIKE ?').bind(sid, m + '%'),
+    db.prepare("SELECT COUNT(*) n FROM leaves WHERE school_id = ? AND status = 'pending'").bind(sid),
+    db.prepare('SELECT COUNT(*) n FROM messages WHERE school_id = ? AND reply IS NULL').bind(sid),
+  ]);
+  const S = Object.fromEntries(studs.results.map(s => [s.id, s]));
+  const pick = (id, extra) => S[id] ? { id, name: S[id].name, class_name: S[id].class_name, father: S[id].father, phone: S[id].phone, ...extra } : null;
+  // 3 or more absences in a row (most recent marked days)
+  const seq = {};
+  for (const r of recent.results) (seq[r.id] ??= []).push(r.status);
+  const streak = Object.entries(seq).map(([id, a]) => { let n = 0; for (const x of a) { if (x === 'A') n++; else break; } return [id, n]; }).filter(([, n]) => n >= 3).map(([id, n]) => pick(+id, { days: n })).filter(Boolean);
+  // fees unpaid for 2+ of the last 3 months (ignoring months before admission)
+  const paid = new Set(fees.results.map(f => f.id + '|' + f.month));
+  const defaulters = studs.results.map(s => { const due = months.filter(mm => !(s.adm_date && s.adm_date.slice(0, 7) > mm) && !paid.has(s.id + '|' + mm)); return due.length >= 2 ? pick(s.id, { months: due.length }) : null; }).filter(Boolean);
+  // latest test per class: weak (<50%) and toppers
+  const latest = {};
+  for (const r of marks.results) { const k = r.class_id; if (!latest[k] || r.tid > latest[k].tid) latest[k] = { tid: r.tid, name: r.name }; }
+  const agg = {};
+  for (const r of marks.results) { const L = latest[r.class_id]; if (!L || r.name !== L.name) continue; const a = (agg[r.student_id] ??= { got: 0, tot: 0, cls: r.class_id }); a.got += r.marks; a.tot += r.total; }
+  const scored = Object.entries(agg).filter(([id]) => S[id]).map(([id, a]) => ({ id: +id, pct: Math.round(a.got / a.tot * 100), cls: a.cls }));
+  const weak = scored.filter(x => x.pct < 50).sort((a, b) => a.pct - b.pct).map(x => pick(x.id, { pct: x.pct, test: latest[x.cls].name }));
+  const toppers = [];
+  for (const c of new Set(scored.map(x => x.cls))) { const best = scored.filter(x => x.cls === c).sort((a, b) => b.pct - a.pct)[0]; toppers.push(pick(best.id, { pct: best.pct, test: latest[c].name })); }
+  const income = (feeTrend.results.find(f => f.month === m) || {}).amt || 0;
+  return json({
+    lowAttendance: lowAtt.results.map(r => pick(r.id, { pct: Math.round(r.p / r.t * 100) })).filter(Boolean),
+    absentStreak: streak, defaulters, weak, toppers: toppers.filter(Boolean),
+    attendanceTrend: trend.results, feeTrend: feeTrend.results,
+    money: { income, expense: exp.results[0].amt },
+    pendingLeaves: pend.results[0].n, openMessages: msgs.results[0].n,
+  });
+});
+
 // --- parent ---
 on('GET', '/api/parent', ['parent'], async ({ db, user }) => {
   const { results: kids } = await db.prepare(`SELECT s.*, c.name class_name FROM students s JOIN classes c ON c.id = s.class_id
@@ -375,7 +556,12 @@ on('GET', '/api/parent', ['parent'], async ({ db, user }) => {
     const { results: hw } = await db.prepare('SELECT subject, text, date FROM homework WHERE class_id = ? ORDER BY date DESC, id DESC LIMIT 20').bind(k.class_id).all();
     const { results: ann } = await db.prepare('SELECT id, text, date FROM announcements WHERE school_id = ? AND (class_id IS NULL OR class_id = ?) ORDER BY id DESC LIMIT 10').bind(user.school_id, k.class_id).all();
     if (ann.length) await db.batch(ann.map(a => db.prepare('INSERT OR IGNORE INTO ann_seen (ann_id, student_id) VALUES (?,?)').bind(a.id, k.id)));
-    out.push({ ...d, homework: hw, announcements: ann });
+    const [tt, lv, ms] = await db.batch([
+      db.prepare('SELECT day, period, subject, teacher, time FROM timetable WHERE class_id = ? ORDER BY day, period').bind(k.class_id),
+      db.prepare('SELECT * FROM leaves WHERE student_id = ? ORDER BY id DESC LIMIT 10').bind(k.id),
+      db.prepare('SELECT * FROM messages WHERE student_id = ? ORDER BY id DESC LIMIT 10').bind(k.id),
+    ]);
+    out.push({ ...d, homework: hw, announcements: ann, timetable: tt.results, leaves: lv.results, messages: ms.results });
   }
   return json({ kids: out, today: today() });
 });

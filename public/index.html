@@ -2,20 +2,23 @@
 <html lang="ur" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1D4ED8">
 <title>زاہی اسکول</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=2">
 </head>
 <body>
-<div class="app">
-  <header><h1 id="ttl">زاہی اسکول</h1><button class="hb" id="hBtn" hidden></button></header>
-  <main id="m"><div class="empty">لوڈ ہو رہا ہے…</div></main>
-  <nav id="nav" hidden></nav>
+<div class="shell">
+  <aside id="side"></aside>
+  <div class="app">
+    <header><h1 id="ttl">زاہی اسکول</h1><button class="hb noprint" id="hBtn" hidden></button></header>
+    <main id="m"><div class="empty">لوڈ ہو رہا ہے…</div></main>
+  </div>
 </div>
+<nav id="nav" hidden></nav>
 <div class="toast" id="toast" role="status"></div>
-<script src="/app.js"></script>
+<script src="/app.js?v=2"></script>
 </body>
 </html>
