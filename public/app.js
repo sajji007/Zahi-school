@@ -72,6 +72,15 @@ const curDay = () => P.day || Math.min(6, Math.max(1, new Date().getDay() || 1))
 
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('show'), 2400); }
 function setToken(t) { token = t; try { t ? localStorage.setItem('zs_token', t) : localStorage.removeItem('zs_token'); } catch (e) {} }
+const logoOf = () => me?.school?.logo || brand?.logo || null;
+const logoImg = (size, extra = '') => logoOf() ? `<img src="${esc(logoOf())}" alt="${esc(school() || brand?.name || '')} لوگو" style="width:${size}px;height:${size}px;object-fit:contain;border-radius:50%;${extra}">` : '';
+function shrinkImage(file) {
+  return new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => { const im = new Image(); im.onload = () => { const s = Math.min(1, 256 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); let d = c.toDataURL('image/webp', 0.85); if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/png'); ok(d); }; im.onerror = no; im.src = r.result; };
+    r.onerror = no; r.readAsDataURL(file);
+  });
+}
 function applyColor() { const c = me?.school?.color || brand?.color || '#1D4ED8'; document.documentElement.style.setProperty('--acc', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
 
 async function api(method, path, body) {
@@ -90,7 +99,7 @@ function navR() {
   const cur = PARENT_OF[view] || view, b = k => badges[k] ? `<span class="badge">${badges[k]}</span>` : '';
   n.hidden = false;
   n.innerHTML = BOTTOM[role()].map(k => `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0].split(' ')[0]}${b(k)}</button>`).join('');
-  side.innerHTML = `<div class="brand"><div class="logo">${esc(school().trim()[0] || 'ز')}</div><div><b>${esc(school())}</b><span>${esc(me.user.name)} · ${{ admin: 'انتظامیہ', teacher: 'ٹیچر', parent: 'والدین' }[role()]}</span></div></div>`
+  side.innerHTML = `<div class="brand">${logoImg(44) || `<div class="logo">${esc(school().trim()[0] || 'ز')}</div>`}<div><b>${esc(school())}</b><span>${esc(me.user.name)} · ${{ admin: 'انتظامیہ', teacher: 'ٹیچر', parent: 'والدین' }[role()]}</span></div></div>`
     + MENU[role()].map(k => `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0]}${b(k)}</button>`).join('')
     + `<button data-act="logout">${icon('out')}لاگ آؤٹ</button>`;
   h.hidden = false; h.innerHTML = icon('out'); h.setAttribute('aria-label', 'لاگ آؤٹ'); h.dataset.act = 'logout';
@@ -133,7 +142,7 @@ async function refreshBadges() {
 const V = {
 login() {
   head(brand ? brand.name : 'زاہی اسکول', brand ? 'اسکول، اساتذہ اور والدین کے لیے' : 'اسکول، اساتذہ اور والدین — ایک ایپ میں');
-  return `<div class="card" style="max-width:460px;width:100%;margin:0 auto;gap:10px">
+  return `${logoOf() ? `<div style="text-align:center">${logoImg(120, 'background:#fff;box-shadow:var(--sh)')}</div>` : ''}<div class="card" style="max-width:460px;width:100%;margin:0 auto;gap:10px">
   <form id="lf" style="display:flex;flex-direction:column;gap:10px">
   <label class="f">موبائل نمبر<input name="phone" inputmode="tel" required class="num" placeholder="03001234567" autocomplete="username"></label>
   <label class="f">پاس ورڈ / PIN<input name="password" type="password" required autocomplete="current-password"></label>
@@ -236,7 +245,7 @@ async stuView() {
 admForm() {
   const s = S.stu; head('داخلہ فارم', s.name);
   return `<div class="noprint grid2"><button class="btn" data-act="print">${icon('print')} پرنٹ / PDF</button><button class="btn o" data-act="stuView" data-id="${s.id}">واپس</button></div>
-  <div class="paper"><h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')} ${me.school.phone ? '· ' + esc(me.school.phone) : ''}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>داخلہ فارم</b></div>
+  <div class="paper">${logoImg(64, 'display:block;margin:0 auto 6px')}<h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')} ${me.school.phone ? '· ' + esc(me.school.phone) : ''}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>داخلہ فارم</b></div>
   <table>${[['داخلہ نمبر', s.adm_no], ['تاریخ داخلہ', fullD(s.adm_date)], ['طالب علم کا نام', s.name], ['والد کا نام', s.father], ['جنس', s.gender], ['تاریخ پیدائش', fullD(s.dob)], ['کلاس', s.class_name], ['رول نمبر', s.roll], ['موبائل نمبر', s.phone], ['پتہ', s.address], ['ماہانہ فیس', rs(s.fee) + ' روپے']].map(([k, v]) => `<tr><th style="width:35%">${k}</th><td>${esc(v ?? '')}</td></tr>`).join('')}</table>
   <div class="sign"><span>دستخط والد / سرپرست</span><span>دستخط پرنسپل</span></div></div>`;
 },
@@ -275,7 +284,7 @@ receipt() {
   head('فیس کی رسید', s.name);
   const no = `${m.replace('-', '')}-${s.id}`;
   return `<div class="noprint grid3"><button class="btn" data-act="print">${icon('print')} پرنٹ</button>${waBtn(s.phone, `السلام علیکم ${s.father} صاحب،\n${s.name} (${s.class_name}) کی ${mName(m)} کی فیس ${rs(s.amount)} روپے وصول ہو گئی۔ رسید نمبر ${no}، تاریخ ${fmtD(s.paid_date)}۔ شکریہ!${sig()}`, 'رسید واٹس ایپ کریں')}<button class="btn o" data-go="fees">واپس</button></div>
-  <div class="paper"><h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')} ${me.school.phone ? '· ' + esc(me.school.phone) : ''}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>فیس کی رسید</b></div>
+  <div class="paper">${logoImg(64, 'display:block;margin:0 auto 6px')}<h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')} ${me.school.phone ? '· ' + esc(me.school.phone) : ''}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>فیس کی رسید</b></div>
   <table>${[['رسید نمبر', no], ['تاریخ', fullD(s.paid_date)], ['طالب علم', s.name], ['والد', s.father], ['کلاس', s.class_name], ['مہینہ', mName(m)], ['رقم', rs(s.amount) + ' روپے']].map(([k, v]) => `<tr><th style="width:35%">${k}</th><td>${esc(v)}</td></tr>`).join('')}</table>
   <div class="sign"><span>وصول کنندہ</span><span>مہر اسکول</span></div></div>`;
 },
@@ -350,6 +359,9 @@ settings() {
   const col = P.color || me.school.color || COLORS[0];
   return `<form id="sf" class="card" style="gap:10px"><label class="f">اسکول کا نام (میسج، رسید اور رزلٹ میں جائے گا)<input name="name" required value="${esc(school())}"></label>
   <div class="grid2"><label class="f">اسکول کا فون<input name="phone" class="num" value="${esc(me.school.phone || '')}"></label><label class="f">پتہ<input name="address" value="${esc(me.school.address || '')}"></label></div>
+  <div class="f note">اسکول کا لوگو</div>
+  <div style="display:flex;gap:12px;align-items:center">${(P.logo ?? logoOf()) ? `<img src="${esc(P.logo ?? logoOf())}" alt="لوگو" style="width:72px;height:72px;object-fit:contain;border-radius:50%;background:#fff;border:1px solid var(--line)">` : '<span class="note">ابھی کوئی لوگو نہیں</span>'}
+  <label class="btn o sm" style="width:auto;cursor:pointer">لوگو چنیں<input type="file" id="logoIn" accept="image/*" hidden></label>${(P.logo ?? logoOf()) ? '<button type="button" class="chip" data-act="rmLogo">ہٹائیں</button>' : ''}</div>
   <div class="f note">اسکول کا رنگ</div><div class="chips">${COLORS.map(c => `<button type="button" class="sw${c === col ? ' on' : ''}" style="background:${c}" data-act="color" data-v="${c}" aria-label="رنگ ${c}"></button>`).join('')}</div>
   <button class="btn sm" type="submit">محفوظ کریں</button></form>
   <button class="btn o sm" data-act="theme">رات / دن کا انداز بدلیں</button>
@@ -463,7 +475,7 @@ async pMsg() {
 
 function reportPaper(s, tn, rows) {
   const got = rows.reduce((a, r) => a + r.marks, 0), tot = rows.reduce((a, r) => a + r.total, 0), pct = tot ? Math.round(got / tot * 100) : 0;
-  return `<div class="paper"><h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>رزلٹ کارڈ — ${esc(tn)}</b></div>
+  return `<div class="paper">${logoImg(64, 'display:block;margin:0 auto 6px')}<h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>رزلٹ کارڈ — ${esc(tn)}</b></div>
   <table><tr><th>نام</th><td>${esc(s.name)}</td><th>کلاس</th><td>${esc(s.class_name)}</td></tr><tr><th>والد</th><td>${esc(s.father)}</td><th>رول نمبر</th><td>${esc(s.roll ?? '')}</td></tr></table>
   <table><tr><th>مضمون</th><th>کل نمبر</th><th>حاصل</th><th>گریڈ</th></tr>${rows.map(r => `<tr><td>${esc(r.subject)}</td><td>${r.total}</td><td>${r.marks}</td><td>${grade(r.marks / r.total * 100)}</td></tr>`).join('')}
   <tr><th>کل</th><th>${tot}</th><th>${got}</th><th>${grade(pct)}</th></tr></table>
@@ -518,6 +530,7 @@ document.addEventListener('click', e => {
       case 'tab': P.tab = v; render(); break;
       case 'st': P.st = v; render(); break;
       case 'open': P.open = v; render(); break;
+      case 'rmLogo': P.logo = ''; render(); break;
       case 'color': P.color = v; document.documentElement.style.setProperty('--acc', v); document.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x.dataset.v === v)); break;
       case 'newStu': go('stuForm'); break;
       case 'editStu': go('stuForm', { id }); break;
@@ -551,7 +564,10 @@ document.addEventListener('click', e => {
     }
   });
 });
-document.addEventListener('change', e => { if (e.target.id === 'attDate') { P.date = e.target.value; P.data = null; render(); } });
+document.addEventListener('change', async e => {
+  if (e.target.id === 'attDate') { P.date = e.target.value; P.data = null; render(); }
+  if (e.target.id === 'logoIn' && e.target.files[0]) { try { P.logo = await shrinkImage(e.target.files[0]); render(); toast('لوگو لگ گیا — "محفوظ کریں" دبائیں'); } catch (err) { toast('یہ تصویر نہیں کھل سکی'); } }
+});
 document.addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target, v = Object.fromEntries(new FormData(f)), btn = f.querySelector('[type=submit]');
@@ -567,7 +583,7 @@ document.addEventListener('submit', e => {
       case 'tf': { const r = await POST('/api/teachers', v); P.pass = r.password; P.tphone = v.phone; toast('ٹیچر کا اکاؤنٹ بن گیا'); render(); break; }
       case 'clf': { const r = await POST('/api/classes', v); await loadMe(); S.c = r.id; toast('کلاس شامل'); render(); break; }
       case 'prf': { if (armed !== 'pr') { armed = 'pr'; btn.textContent = 'یقین ہے؟ دوبارہ دبائیں'; return; } armed = ''; const r = await POST('/api/promote', { from: +v.from, to: +v.to }); toast(`${r.moved} طلبہ آگے بھیج دیے`); render(); break; }
-      case 'sf': await POST('/api/school', { ...v, color: P.color || me.school.color }); await loadMe(); toast('محفوظ'); render(); break;
+      case 'sf': await POST('/api/school', { ...v, color: P.color || me.school.color, ...(P.logo !== undefined ? { logo: P.logo } : {}) }); await loadMe(); P.logo = undefined; toast('محفوظ'); render(); break;
       case 'pwf': await POST('/api/password', v); toast('پاس ورڈ بدل گیا'); go(role() === 'parent' ? 'pHome' : 'menu'); break;
       case 'exf': await POST('/api/expenses', v); toast('خرچ درج ہو گیا'); render(); break;
       case 'lvf': { const k = await kid(); await POST('/api/leaves', { ...v, student_id: k.id }); toast('درخواست بھیج دی'); render(); break; }

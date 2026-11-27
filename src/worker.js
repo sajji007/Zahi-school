@@ -54,6 +54,7 @@ const MIGRATIONS = [
    'ALTER TABLE students ADD COLUMN adm_no TEXT', 'ALTER TABLE students ADD COLUMN adm_date TEXT'],
   ['ALTER TABLE schools ADD COLUMN color TEXT', 'ALTER TABLE schools ADD COLUMN phone TEXT', 'ALTER TABLE schools ADD COLUMN address TEXT'],
   ['ALTER TABLE schools ADD COLUMN slug TEXT'],
+  ['ALTER TABLE schools ADD COLUMN logo TEXT'],
 ];
 // A school's own address, e.g. apex.zahi.pk -> the school whose slug is "apex".
 // school.zahi.pk (and anything else) is the shared door for every school.
@@ -61,7 +62,7 @@ const SHARED_HOSTS = new Set(['school', 'www', 'localhost', '127']);
 async function hostSchool(db, url) {
   const sub = url.hostname.split('.')[0].toLowerCase();
   if (SHARED_HOSTS.has(sub) || !url.hostname.includes('.')) return null;
-  return db.prepare('SELECT id, name, color FROM schools WHERE slug = ?').bind(sub).first();
+  return db.prepare('SELECT id, name, color, logo FROM schools WHERE slug = ?').bind(sub).first();
 }
 let schemaReady = false;
 async function ensureSchema(db) {
@@ -143,7 +144,7 @@ on('POST', '/api/logout', ANY, async ({ db, user }) => {
   return json({ ok: true });
 });
 on('GET', '/api/me', ANY, async ({ db, user }) => {
-  const school = await db.prepare('SELECT id, name, color, phone, address FROM schools WHERE id = ?').bind(user.school_id).first();
+  const school = await db.prepare('SELECT id, name, color, phone, address, logo FROM schools WHERE id = ?').bind(user.school_id).first();
   const { results: classes } = await db.prepare('SELECT id, name FROM classes WHERE school_id = ? ORDER BY name').bind(user.school_id).all();
   return json({ user: { id: user.id, role: user.role, name: user.name, phone: user.phone }, school, classes, today: today(), months: lastMonths() });
 });
@@ -161,6 +162,11 @@ on('POST', '/api/school', ADMIN, async ({ db, user, body }) => {
   if (!body.name) return fail('نام لکھیں');
   const color = /^#[0-9a-fA-F]{6}$/.test(body.color || '') ? body.color : null;
   await db.prepare('UPDATE schools SET name = ?, color = ?, phone = ?, address = ? WHERE id = ?').bind(body.name, color, body.phone || '', body.address || '', user.school_id).run();
+  if (body.logo !== undefined) {
+    const logo = String(body.logo || '');
+    if (logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 300000)) return fail('لوگو کی تصویر درست نہیں یا بہت بڑی ہے');
+    await db.prepare('UPDATE schools SET logo = ? WHERE id = ?').bind(logo || null, user.school_id).run();
+  }
   return json({ ok: true });
 });
 on('POST', '/api/classes', ADMIN, async ({ db, user, body }) => {
