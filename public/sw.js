@@ -1,6 +1,6 @@
 // Zahi School service worker: app files from cache when offline; data (/api) always from the network.
-const CACHE = 'zs-v5';
-const SHELL = ['/', '/index.html', '/style.css?v=5', '/app.js?v=5', '/offline.html', '/icons/icon-192.png', '/manifest.webmanifest'];
+const CACHE = 'zs-v6';
+const SHELL = ['/', '/index.html', '/style.css?v=6', '/app.js?v=6', '/offline.html', '/icons/icon-192.png', '/manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

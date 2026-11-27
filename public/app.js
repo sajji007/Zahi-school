@@ -78,7 +78,8 @@ const sig = () => `\n— ${school()}`;
 const classes = () => me?.classes || [];
 const clsName = id => classes().find(c => c.id == id)?.name || '';
 const role = () => me?.user?.role;
-const today = () => me?.today || new Date().toISOString().slice(0, 10);
+const localDay = () => new Date().toLocaleDateString('en-CA');
+const today = () => (offline ? localDay() : me?.today) || localDay();
 const curDay = () => P.day || Math.min(6, Math.max(1, new Date().getDay() || 1));
 
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('show'), 2400); }
@@ -95,21 +96,134 @@ function shrinkImage(file) {
 function applyColor() { const c = me?.school?.color || brand?.color || '#1D4ED8'; document.documentElement.style.setProperty('--acc', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
 
 // Mobile networks drop requests now and then: wait up to 25s, and retry twice before giving up.
-async function fetchRetry(path, opt, tries = 3) {
+async function fetchRetry(path, opt, tries = 3, wait = 25000) {
   for (let i = 0; ; i++) {
-    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 25000);
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), wait);
     try { return await fetch(path, { ...opt, signal: ac.signal, cache: 'no-store' }); }
-    catch (e) { if (i >= tries - 1) throw new Error('انٹرنیٹ کنکشن کمزور ہے یا بند ہے۔ نیٹ چیک کر کے دوبارہ کوشش کریں۔'); await new Promise(r => setTimeout(r, 1200 * (i + 1))); }
+    catch (e) { if (i >= tries - 1) { const x = new Error('انٹرنیٹ کنکشن کمزور ہے یا بند ہے۔ نیٹ چیک کر کے دوبارہ کوشش کریں۔'); x.net = true; throw x; } await new Promise(r => setTimeout(r, 1200 * (i + 1))); }
     finally { clearTimeout(t); }
   }
 }
+
+// ---- Desktop (Windows program) offline mode ----
+// Every screen's data is kept on the laptop. With no internet the laptop shows the saved copy, and fees,
+// attendance, expenses, income, marks, homework, announcements and salaries are saved in a queue,
+// then sent to the online system by themselves as soon as the internet is back.
+const DESK = !!window.zahiDesktop;
+let offline = false, syncing = null;
+const QUEUE_OK = [/^\/api\/fees\/(un)?pay$/, /^\/api\/attendance$/, /^\/api\/staff-att$/, /^\/api\/expenses$/, /^\/api\/incomes$/, /^\/api\/marks$/, /^\/api\/homework$/, /^\/api\/announcements$/, /^\/api\/salaries\/pay$/];
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
+const qGet = () => ls.get('zq', []), qSet = q => { ls.set('zq', q); offBar(); };
+function cacheSet(path, d) {
+  if (ls.set('zc:' + path, d)) return;
+  try { Object.keys(localStorage).filter(k => k.startsWith('zc:')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  ls.set('zc:' + path, d);
+}
+function cacheClear() { try { Object.keys(localStorage).filter(k => k.startsWith('zc:')).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+function offBar() {
+  if (!DESK) return;
+  let b = document.getElementById('offBar');
+  if (!b) { b = document.createElement('div'); b.id = 'offBar'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99;padding:6px 12px;text-align:center;font-size:14px;color:#fff;cursor:pointer'; b.onclick = () => syncNow(true); document.body.appendChild(b); }
+  const n = qGet().length, probs = ls.get('zqp', []).length;
+  b.hidden = !offline && !n && !probs;
+  b.style.background = offline ? '#B45309' : probs && !n ? '#B91C1C' : '#1D4ED8';
+  b.textContent = offline ? `آف لائن — انٹرنیٹ بند ہے۔ کام جاری رکھیں${n ? `، ${n} اندراج محفوظ ہیں جو نیٹ آتے ہی آن لائن ہو جائیں گے` : ''}`
+    : n ? `${n} آف لائن اندراج آن لائن بھیجے جا رہے ہیں…` : `${probs} آف لائن اندراج آن لائن نہیں جا سکے — دیکھنے کے لیے دبائیں`;
+}
+function setOffline(v) { if (offline !== v) { offline = v; offBar(); } }
+function patchLocal(path, b) {
+  const edit = (key, fn) => { const d = ls.get('zc:' + key); if (d) { fn(d); cacheSet(key, d); } };
+  if (path === '/api/fees/pay' || path === '/api/fees/unpay') edit('/api/fees?month=' + b.month, d => d.students.forEach(s => { if (s.id === b.student_id) { s.amount = path.endsWith('/pay') ? (b.amount ?? s.fee) : null; s.paid_date = path.endsWith('/pay') ? b.paid_date : null; } }));
+  if (path === '/api/attendance') edit(`/api/attendance?class_id=${b.class_id}&date=${b.date}`, d => d.students.forEach(s => { if (b.items[s.id]) s.status = b.items[s.id]; }));
+  if (path === '/api/staff-att') edit('/api/staff-att?date=' + b.date, d => (d.staff || []).forEach(s => { if (b.items[s.id]) s.status = b.items[s.id]; }));
+}
+async function syncNow(show) {
+  if (show && !qGet().length && ls.get('zqp', []).length) { go('syncProbs'); return; }
+  if (syncing) return syncing;
+  syncing = (async () => {
+    let sent = 0;
+    for (let q = qGet(); q.length; q = qGet()) {
+      const it = q[0]; let r;
+      try { r = await fetchRetry(it.path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify(it.body) }, 1, 15000); }
+      catch (e) { setOffline(true); break; }
+      if (r.status === 401 || r.status >= 500) break;
+      if (!r.ok) { let d = {}; try { d = await r.json(); } catch (e) {} ls.set('zqp', [...ls.get('zqp', []), { ...it, error: d.error || 'نامنظور' }]); }
+      qSet(qGet().filter(x => x.id !== it.id)); sent++;
+    }
+    if (sent) { setOffline(false); cacheClear(); toast(`${sent} آف لائن اندراج آن لائن ہو گئے`); if (me) render(); }
+    offBar();
+  })().finally(() => { syncing = null; });
+  return syncing;
+}
+if (DESK) {
+  window.addEventListener('online', () => syncNow());
+  setInterval(async () => {
+    if (!token) return;
+    if (qGet().length) return syncNow();
+    if (offline) { try { await fetchRetry('/api/brand', {}, 1, 8000); setOffline(false); if (me) render(); } catch (e) {} }
+  }, 30000);
+}
+
 async function api(method, path, body) {
-  const r = await fetchRetry(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }, method === 'GET' || path === '/api/login' ? 3 : 2);
+  if (DESK && token && method === 'GET' && qGet().length && !offline) await syncNow();
+  let r;
+  try { r = await fetchRetry(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }, offline ? 1 : method === 'GET' || path === '/api/login' ? 3 : 2, offline ? 8000 : 25000); }
+  catch (e) {
+    if (!DESK || !e.net) throw e;
+    setOffline(true);
+    if (method === 'GET') {
+      let c = ls.get('zc:' + path);
+      const am = path.match(/^\/api\/(attendance\?class_id=\d+|staff-att\?)&?date=(.+)$/);
+      if (c === undefined && am) { // a new day while offline: start from the same class's list, all unmarked
+        const k = Object.keys(localStorage).find(k => k.startsWith('zc:/api/' + am[1] + (am[1].endsWith('?') ? '' : '&')));
+        if (k) { c = ls.get(k); c.date = am[2]; (c.students || c.staff || []).forEach(x => { x.status = null; }); }
+      }
+      if (c !== undefined) return c; const x = new Error('انٹرنیٹ بند ہے اور یہ صفحہ پہلے کبھی نہیں کھولا گیا۔ نیٹ آنے پر کھولیں۔'); x.net = true; throw x; }
+    if (token && method === 'POST' && QUEUE_OK.some(x => x.test(path))) {
+      const b = { ...(body || {}) };
+      if (path === '/api/fees/pay') b.paid_date = today();
+      if (/^\/api\/(expenses|incomes)$/.test(path) && !b.date) b.date = today();
+      if (/^\/api\/(attendance|staff-att)$/.test(path) && !b.date) b.date = today();
+      qSet([...qGet(), { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), path, body: b, t: Date.now() }]);
+      patchLocal(path, b);
+      return { ok: true, offline: true };
+    }
+    throw new Error('انٹرنیٹ بند ہے۔ یہ کام نیٹ آنے پر کریں۔ (فیس، حاضری، خرچ، آمدنی، نمبر اور تنخواہ آف لائن بھی درج ہو جاتے ہیں)');
+  }
   let d = {}; try { d = await r.json(); } catch (e) {}
   if (r.status === 401 && path !== '/api/login') { setToken(null); me = null; go('login'); throw new Error(d.error || 'دوبارہ لاگ ان کریں'); }
   if (!r.ok) throw new Error(d.error || 'کچھ غلط ہو گیا');
+  if (DESK) { if (offline) { setOffline(false); if (qGet().length) syncNow(); } if (method === 'GET') cacheSet(path, d); }
   return d;
 }
+
+// Desktop: keep the main screens' data on the laptop, so they open even with no internet.
+async function warmCache() {
+  if (!DESK || !me || offline) return;
+  const r = role(), m = me.months, t = today(), L = [];
+  if (['admin', 'accountant'].includes(r)) L.push('/api/fees?month=' + m[0], '/api/fees?month=' + m[1], '/api/expenses?month=' + m[0], '/api/accounts/day', '/api/incomes?month=' + m[0], '/api/salaries?month=' + m[0]);
+  if (r === 'admin') L.push('/api/dashboard', '/api/teachers', '/api/staff-att?date=' + t, '/api/announcements');
+  if (['admin', 'teacher', 'accountant'].includes(r)) for (const c of me.classes || []) L.push('/api/students?class_id=' + c.id);
+  if (['admin', 'teacher'].includes(r)) for (const c of me.classes || []) L.push(`/api/attendance?class_id=${c.id}&date=${t}`);
+  for (const p of L) { if (offline) break; try { await api('GET', p); } catch (e) {} }
+}
+if (DESK) setInterval(() => warmCache(), 1800000);
+
+// Desktop: save a backup of the whole school to the laptop once a day (and from the menu "Backup now").
+async function dailyBackup(force) {
+  if (!DESK || !me || !['admin', 'accountant'].includes(role())) return;
+  const key = 'zb:' + me.school.id;
+  if (!force && ls.get(key) === today()) return;
+  try {
+    const d = await fetchRetry('/api/backup', { headers: { authorization: 'Bearer ' + token } }, 2);
+    if (!d.ok) throw new Error();
+    const r = await window.zahiDesktop.saveBackup((me.school.slug || 'school-' + me.school.id), await d.text());
+    ls.set(key, today());
+    if (force) toast('بیک اپ محفوظ: ' + r);
+  } catch (e) { if (force) toast('بیک اپ نہیں بن سکا — انٹرنیٹ چیک کریں'); }
+}
+if (DESK) { window.zahiDesktop.onBackupNow(() => dailyBackup(true)); setInterval(() => dailyBackup(), 3600000); }
 const GET = p => api('GET', p), POST = (p, b) => api('POST', p, b || {}), DEL = p => api('DELETE', p);
 
 function head(t, sub) { $('#ttl').innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : ''); document.title = t + ' · زاہی اسکول'; }
@@ -161,6 +275,14 @@ async function refreshBadges() {
 }
 
 const V = {
+syncProbs() {
+  head('آف لائن اندراج جو نہیں گئے', 'سرور نے انہیں قبول نہیں کیا');
+  const L = ls.get('zqp', []);
+  const name = { '/api/fees/pay': 'فیس وصولی', '/api/fees/unpay': 'فیس واپسی', '/api/attendance': 'حاضری', '/api/staff-att': 'اساتذہ کی حاضری', '/api/expenses': 'خرچ', '/api/incomes': 'آمدنی', '/api/marks': 'نمبر', '/api/homework': 'ہوم ورک', '/api/announcements': 'اعلان', '/api/salaries/pay': 'تنخواہ' };
+  return `<div class="note">یہ اندراج انٹرنیٹ بند ہونے کے دوران کیے گئے تھے مگر آن لائن جاتے وقت قبول نہیں ہوئے (مثلاً کسی اور نے پہلے ہی یہی کام کر دیا تھا)۔ چیک کر کے ضرورت ہو تو دوبارہ درج کریں۔</div>
+  ${L.map(x => `<div class="row"><span class="t"><b>${name[x.path] || esc(x.path)}</b><span>${esc(new Date(x.t).toLocaleString('ur-PK'))} · ${esc(x.error)}</span></span></div>`).join('') || '<div class="empty">کوئی مسئلہ نہیں</div>'}
+  ${L.length ? '<button class="btn o sm" data-act="clrProbs">ٹھیک ہے، فہرست صاف کریں</button>' : ''}`;
+},
 login() {
   head(brand ? brand.name : 'زاہی اسکول', brand ? 'اسکول، اساتذہ اور والدین کے لیے' : 'اسکول، اساتذہ اور والدین — ایک ایپ میں');
   return `${logoOf() ? `<div style="text-align:center">${logoImg(120, 'background:#fff;box-shadow:var(--sh)')}</div>` : ''}<div class="card" style="max-width:460px;width:100%;margin:0 auto;gap:10px">
@@ -680,7 +802,7 @@ async function busy(b, fn) {
   try { await fn(); } catch (e) { toast(e.message); } finally { if (b) b.classList.remove('spin'); }
 }
 function collectTT() { const rows = P.rows.filter(r => r.day == curDay()).sort((a, b) => a.period - b.period); document.querySelectorAll('[data-tt]').forEach(i => { const r = rows[+i.dataset.tt]; if (r) r[i.dataset.k] = i.value; }); }
-async function logout() { try { await POST('/api/logout'); } catch (e) {} setToken(null); me = null; S = {}; badges = {}; applyColor(); go('login'); }
+async function logout() { if (DESK && qGet().length) { toast('پہلے انٹرنیٹ آنے دیں تاکہ آف لائن اندراج آن لائن ہو جائیں، پھر لاگ آؤٹ کریں'); syncNow(); return; } cacheClear(); try { await POST('/api/logout'); } catch (e) {} setToken(null); me = null; S = {}; badges = {}; applyColor(); go('login'); }
 
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
@@ -714,6 +836,7 @@ document.addEventListener('click', e => {
       case 'openPrint': go(v, { tn: S.tn }); break;
       case 'resetPin': { const r = await POST(`/api/students/${id}/pin`); P.pin = r.pin; render(); break; }
       case 'delStu': if (twoTap('ds')) { await DEL('/api/students/' + id); toast('طالب علم خارج'); go('students'); } break;
+      case 'clrProbs': ls.set('zqp', []); offBar(); go(HOME[role()]); break;
       case 'pay': await POST('/api/fees/pay', { student_id: +id, month: P.m || me.months[0] }); toast('فیس وصول'); render(); break;
       case 'receipt': { const m = P.m || me.months[0]; const d = await GET('/api/fees?month=' + m); go('receipt', { s: d.students.find(x => x.id == id), m }); break; }
       case 'unpay': if (twoTap('up' + id)) { await POST('/api/fees/unpay', { student_id: +id, month: P.m || me.months[0] }); armed = ''; toast('وصولی واپس'); render(); } break;
@@ -770,7 +893,7 @@ document.addEventListener('submit', e => {
       case 'scf': await POST('/api/super/schools', v); toast('نیا اسکول بن گیا'); P.box = `اسکول بن گیا۔ ایڈمن لاگ ان: ${esc(v.phone)} / ${esc(v.password)}${v.slug ? ` · لنک: ${esc(v.slug)}.zahi.pk (Cloudflare میں جوڑنا ہوگا)` : ' · لنک: school.zahi.pk'}`; render(); break;
       case 'slugf': await POST('/api/super/schools/' + f.dataset.id, { slug: v.slug }); toast('لنک محفوظ'); render(); break;
       case 'incf': await POST('/api/incomes', v); toast('آمدنی درج ہو گئی'); render(); break;
-      case 'lf': { const r = await POST('/api/login', v); setToken(r.token); await loadMe(); S = {}; go(HOME[role()]); refreshBadges(); break; }
+      case 'lf': { const r = await POST('/api/login', v); setToken(r.token); if (DESK) cacheClear(); await loadMe(); dailyBackup(); warmCache(); S = {}; go(HOME[role()]); refreshBadges(); break; }
       case 'suf': await POST('/api/setup', v); toast('اسکول بن گیا — اب لاگ ان کریں'); go('login'); break;
       case 'stf': { const r = await POST('/api/students', { ...v, id: P.id ? +P.id : undefined, class_id: +v.class_id }); toast('محفوظ ہو گیا'); S.c = +v.class_id; go('stuView', { id: r.id, pin: r.pin }); break; }
       case 'cmf': await POST(`/api/students/${P.id}/comment`, v); toast('تبصرہ محفوظ'); break;
@@ -791,7 +914,8 @@ document.addEventListener('submit', e => {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 (async () => {
   try { brand = await GET('/api/brand'); applyColor(); } catch (e) {}
-  if (token) { try { await loadMe(); view = HOME[role()]; refreshBadges(); } catch (e) { setToken(null); me = null; } }
+  if (token) { try { await loadMe(); view = HOME[role()]; refreshBadges(); dailyBackup(); warmCache(); } catch (e) { if (!e.net) { setToken(null); me = null; } } }
+  if (DESK) { offBar(); if (qGet().length) syncNow(); }
   render();
 })();
 }

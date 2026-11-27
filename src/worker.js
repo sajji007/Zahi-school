@@ -160,7 +160,7 @@ on('POST', '/api/logout', ANY, async ({ db, user }) => {
   return json({ ok: true });
 });
 on('GET', '/api/me', ANY, async ({ db, user }) => {
-  const school = user.role === 'super' ? { id: 0, name: 'زاہی ایپس', color: '#111827' } : await db.prepare('SELECT id, name, color, phone, address, logo FROM schools WHERE id = ?').bind(user.school_id).first();
+  const school = user.role === 'super' ? { id: 0, name: 'زاہی ایپس', color: '#111827' } : await db.prepare('SELECT id, name, slug, color, phone, address, logo FROM schools WHERE id = ?').bind(user.school_id).first();
   const { results: classes } = await db.prepare('SELECT id, name FROM classes WHERE school_id = ? ORDER BY name').bind(user.school_id).all();
   return json({ user: { id: user.id, role: user.role, name: user.name, phone: user.phone }, school, classes, today: today(), months: lastMonths() });
 });
@@ -419,12 +419,24 @@ on('POST', '/api/fees/pay', FIN, async ({ db, user, body }) => {
   if (!s) return fail('نہیں ملا', 404);
   const amt = body.amount != null && body.amount !== '' ? +body.amount : s.fee;
   await db.prepare('INSERT INTO fees (school_id, student_id, month, amount, paid_date) VALUES (?,?,?,?,?) ON CONFLICT(student_id, month) DO UPDATE SET amount = excluded.amount, paid_date = excluded.paid_date')
-    .bind(user.school_id, body.student_id, body.month || thisMonth(), amt, today()).run();
+    .bind(user.school_id, body.student_id, body.month || thisMonth(), amt, /^\d{4}-\d{2}-\d{2}$/.test(body.paid_date || '') && body.paid_date <= today() ? body.paid_date : today()).run();
   return json({ ok: true });
 });
 on('POST', '/api/fees/unpay', FIN, async ({ db, user, body }) => {
   await db.prepare('DELETE FROM fees WHERE student_id = ? AND month = ? AND school_id = ?').bind(body.student_id, body.month, user.school_id).run();
   return json({ ok: true });
+});
+
+// --- backup: the whole school's data as one file (the desktop app saves one every day) ---
+const BACKUP_TABLES = ['classes', 'students', 'attendance', 'homework', 'tests', 'fees', 'announcements', 'timetable', 'expenses', 'staff_att', 'leaves', 'messages', 'incomes'];
+on('GET', '/api/backup', FIN, async ({ db, user }) => {
+  const sid = user.school_id, q = (sql, ...b) => db.prepare(sql).bind(...b).all().then(r => r.results);
+  const school = await db.prepare('SELECT * FROM schools WHERE id = ?').bind(sid).first();
+  const tables = {};
+  for (const t of BACKUP_TABLES) tables[t] = await q(`SELECT * FROM ${t} WHERE school_id = ?`, sid);
+  tables.marks = await q('SELECT m.* FROM marks m JOIN tests t ON t.id = m.test_id WHERE t.school_id = ?', sid);
+  tables.users = await q('SELECT id, school_id, role, name, phone, active, salary, created FROM users WHERE school_id = ?', sid);
+  return json({ app: 'Zahi School', version: 1, exported_at: new Date().toISOString(), school, tables });
 });
 
 // --- announcements ---

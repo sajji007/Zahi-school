@@ -1,6 +1,6 @@
 // Zahi School desktop: opens the online system in its own window (no browser bar).
 // Same data as the mobile app and website. Printing (receipts, challans, result cards) uses Windows printers.
-const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -12,11 +12,26 @@ const homeUrl = () => loadCfg().url || DEFAULT_URL;
 const ALLOWED = /^https:\/\/([a-z0-9-]+\.)?zahi\.pk(\/|$)/i;
 
 let win;
+
+// Daily backups: Documents\Zahi School Backup\<school>-YYYY-MM-DD.json, last 30 days kept per school.
+const backupDir = () => path.join(app.getPath('documents'), 'Zahi School Backup');
+ipcMain.handle('save-backup', (e, name, text) => {
+  if (!ALLOWED.test(e.senderFrame.url)) throw new Error('not allowed');
+  JSON.parse(text);
+  const safe = name.replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'school';
+  const day = new Date().toLocaleDateString('en-CA');
+  fs.mkdirSync(backupDir(), { recursive: true });
+  const file = path.join(backupDir(), `${safe}-${day}.json`);
+  fs.writeFileSync(file, text);
+  const mine = fs.readdirSync(backupDir()).filter(f => f.startsWith(safe + '-') && f.endsWith('.json')).sort();
+  mine.slice(0, Math.max(0, mine.length - 30)).forEach(f => { try { fs.unlinkSync(path.join(backupDir(), f)); } catch {} });
+  return file;
+});
 function open() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 900, minHeight: 600, title: 'Zahi School',
     icon: path.join(__dirname, 'build', 'icon.png'), backgroundColor: '#F2F4F8', show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') },
   });
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -32,6 +47,9 @@ function menu() {
       { label: 'Home', accelerator: 'Alt+Home', click: () => win.loadURL(homeUrl()) },
       { label: 'Reload', accelerator: 'F5', click: () => win.reload() },
       { label: 'Print', accelerator: 'Ctrl+P', click: () => win.webContents.print({ printBackground: true }) },
+      { type: 'separator' },
+      { label: 'Backup now', accelerator: 'Ctrl+B', click: () => win.webContents.send('backup-now') },
+      { label: 'Open backup folder', click: () => { fs.mkdirSync(backupDir(), { recursive: true }); shell.openPath(backupDir()); } },
       { type: 'separator' },
       { label: 'School link', submenu: links.map(([t, u]) => ({ label: t, type: 'radio', checked: homeUrl() === u, click: () => { saveCfg({ ...loadCfg(), url: u }); win.loadURL(u); } })) },
       { type: 'separator' },
