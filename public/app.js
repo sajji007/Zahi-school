@@ -47,7 +47,7 @@ const MENU = {
 const BOTTOM = { admin: ['dash', 'students', 'fees', 'inbox', 'menu'], teacher: ['att', 'hw', 'marks', 'inbox', 'menu'], parent: ['pHome', 'pHw', 'pResult', 'pFee', 'menu'] };
 const PARENT_OF = { stuForm: 'students', stuView: 'students', receipt: 'fees', report: 'students', admForm: 'students' };
 
-let token = null, me = null, view = 'login', P = {}, S = {}, armed = '', badges = {};
+let brand = null, token = null, me = null, view = 'login', P = {}, S = {}, armed = '', badges = {};
 try { token = localStorage.getItem('zs_token'); const th = localStorage.getItem('zs_theme'); if (th) document.documentElement.dataset.theme = th; } catch (e) {}
 
 const $ = s => document.querySelector(s);
@@ -72,7 +72,7 @@ const curDay = () => P.day || Math.min(6, Math.max(1, new Date().getDay() || 1))
 
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('show'), 2400); }
 function setToken(t) { token = t; try { t ? localStorage.setItem('zs_token', t) : localStorage.removeItem('zs_token'); } catch (e) {} }
-function applyColor() { const c = me?.school?.color || '#1D4ED8'; document.documentElement.style.setProperty('--acc', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
+function applyColor() { const c = me?.school?.color || brand?.color || '#1D4ED8'; document.documentElement.style.setProperty('--acc', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
 
 async function api(method, path, body) {
   const r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -132,20 +132,21 @@ async function refreshBadges() {
 
 const V = {
 login() {
-  head('زاہی اسکول', 'اسکول، اساتذہ اور والدین — ایک ایپ میں');
+  head(brand ? brand.name : 'زاہی اسکول', brand ? 'اسکول، اساتذہ اور والدین کے لیے' : 'اسکول، اساتذہ اور والدین — ایک ایپ میں');
   return `<div class="card" style="max-width:460px;width:100%;margin:0 auto;gap:10px">
   <form id="lf" style="display:flex;flex-direction:column;gap:10px">
   <label class="f">موبائل نمبر<input name="phone" inputmode="tel" required class="num" placeholder="03001234567" autocomplete="username"></label>
   <label class="f">پاس ورڈ / PIN<input name="password" type="password" required autocomplete="current-password"></label>
   <button class="btn" type="submit">لاگ ان</button></form>
   <div class="note">والدین: اسکول کا دیا ہوا 4 ہندسوں والا PIN لکھیں۔ ٹیچر اور انتظامیہ: اپنا پاس ورڈ۔</div></div>
-  <button class="link" data-go="setup">نیا اسکول رجسٹر کریں (صرف زاہی ایپس کے لیے)</button>`;
+  ${brand ? '' : '<button class="link" data-go="setup">نیا اسکول رجسٹر کریں (صرف زاہی ایپس کے لیے)</button>'}`;
 },
 setup() {
   head('نیا اسکول', 'اسکول اور اس کا ایڈمن اکاؤنٹ بنائیں');
   return `<form id="suf" class="card" style="gap:10px;max-width:460px;width:100%;margin:0 auto">
   <label class="f">سیٹ اپ کی چابی (SETUP_KEY)<input name="key" type="password" required></label>
   <label class="f">اسکول کا نام<input name="school" required></label>
+  <label class="f">اسکول کا لنک (انگریزی، اختیاری) — مثلاً apex لکھیں تو apex.zahi.pk<input name="slug" dir="ltr" class="num" pattern="[a-z0-9-]*"></label>
   <label class="f">پرنسپل / ایڈمن کا نام<input name="name" required></label>
   <label class="f">ایڈمن کا موبائل نمبر<input name="phone" inputmode="tel" required class="num"></label>
   <label class="f">ایڈمن کا پاس ورڈ (کم از کم 6 حروف)<input name="password" type="password" minlength="6" required></label>
@@ -491,7 +492,7 @@ async function busy(b, fn) {
   try { await fn(); } catch (e) { toast(e.message); } finally { if (b) b.classList.remove('spin'); }
 }
 function collectTT() { const rows = P.rows.filter(r => r.day == curDay()).sort((a, b) => a.period - b.period); document.querySelectorAll('[data-tt]').forEach(i => { const r = rows[+i.dataset.tt]; if (r) r[i.dataset.k] = i.value; }); }
-async function logout() { try { await POST('/api/logout'); } catch (e) {} setToken(null); me = null; S = {}; badges = {}; document.documentElement.style.removeProperty('--acc'); go('login'); }
+async function logout() { try { await POST('/api/logout'); } catch (e) {} setToken(null); me = null; S = {}; badges = {}; applyColor(); go('login'); }
 
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
@@ -575,7 +576,9 @@ document.addEventListener('submit', e => {
   });
 });
 
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 (async () => {
+  try { brand = await GET('/api/brand'); applyColor(); } catch (e) {}
   if (token) { try { await loadMe(); view = { admin: 'dash', teacher: 'att', parent: 'pHome' }[role()]; refreshBadges(); } catch (e) { setToken(null); me = null; } }
   render();
 })();

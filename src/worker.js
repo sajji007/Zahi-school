@@ -5,6 +5,13 @@ const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const fail = (msg, status = 400) => json({ error: msg }, status);
 
+// Lets the Android app (package pk.zahi.school) open this site full-screen, without a browser bar.
+// Fingerprints: our upload key, plus Google Play's signing key once Play shows it (App integrity page).
+const ASSETLINKS = JSON.stringify([{
+  relation: ['delegate_permission/common.handle_all_urls'],
+  target: { namespace: 'android_app', package_name: 'pk.zahi.school', sha256_cert_fingerprints: ["03:DB:6D:6F:07:15:8B:95:59:9C:AA:B2:39:64:1A:45:40:1B:B0:06:CD:F2:C1:1D:A1:90:A3:4B:68:03:1F:68"] },
+}]);
+
 // Pakistan time (UTC+5)
 const pkNow = () => new Date(Date.now() + 5 * 3600 * 1000);
 const today = () => pkNow().toISOString().slice(0, 10);
@@ -46,7 +53,16 @@ const MIGRATIONS = [
   ['ALTER TABLE students ADD COLUMN dob TEXT', 'ALTER TABLE students ADD COLUMN gender TEXT', 'ALTER TABLE students ADD COLUMN address TEXT',
    'ALTER TABLE students ADD COLUMN adm_no TEXT', 'ALTER TABLE students ADD COLUMN adm_date TEXT'],
   ['ALTER TABLE schools ADD COLUMN color TEXT', 'ALTER TABLE schools ADD COLUMN phone TEXT', 'ALTER TABLE schools ADD COLUMN address TEXT'],
+  ['ALTER TABLE schools ADD COLUMN slug TEXT'],
 ];
+// A school's own address, e.g. apex.zahi.pk -> the school whose slug is "apex".
+// school.zahi.pk (and anything else) is the shared door for every school.
+const SHARED_HOSTS = new Set(['school', 'www', 'localhost', '127']);
+async function hostSchool(db, url) {
+  const sub = url.hostname.split('.')[0].toLowerCase();
+  if (SHARED_HOSTS.has(sub) || !url.hostname.includes('.')) return null;
+  return db.prepare('SELECT id, name, color FROM schools WHERE slug = ?').bind(sub).first();
+}
 let schemaReady = false;
 async function ensureSchema(db) {
   if (schemaReady) return;
@@ -93,17 +109,24 @@ on('POST', '/api/setup', null, async ({ db, body, env }) => {
   if (body.key !== env.SETUP_KEY) return fail('سیٹ اپ کی چابی غلط ہے', 403);
   const { school, name, phone, password } = body;
   if (!school || !name || !phone || !password || String(password).length < 6) return fail('تمام خانے بھریں، پاس ورڈ کم از کم 6 حروف');
-  const s = await db.prepare('INSERT INTO schools (name) VALUES (?)').bind(school).run();
+  const slug = String(body.slug || '').toLowerCase().replace(/[^a-z0-9-]/g, '') || null;
+  if (slug && (SHARED_HOSTS.has(slug) || await db.prepare('SELECT id FROM schools WHERE slug = ?').bind(slug).first())) return fail('یہ لنک کا نام پہلے سے استعمال میں ہے');
+  const s = await db.prepare('INSERT INTO schools (name, slug) VALUES (?, ?)').bind(school, slug).run();
   const sid = s.meta.last_row_id;
   await newUser(db, sid, 'admin', name, phone, password);
   return json({ ok: true, school_id: sid });
 });
 
-on('POST', '/api/login', null, async ({ db, body }) => {
+on('GET', '/api/brand', null, async ({ db, url }) => json(await hostSchool(db, url)));
+
+on('POST', '/api/login', null, async ({ db, body, url }) => {
   const phone = normPhone(body.phone);
   const pass = String(body.password || '');
   if (!phone || !pass) return fail('فون اور پاس ورڈ لکھیں');
-  const { results } = await db.prepare('SELECT * FROM users WHERE phone = ? AND active = 1').bind(phone).all();
+  const hs = await hostSchool(db, url);
+  const { results } = hs
+    ? await db.prepare('SELECT * FROM users WHERE phone = ? AND active = 1 AND school_id = ?').bind(phone, hs.id).all()
+    : await db.prepare('SELECT * FROM users WHERE phone = ? AND active = 1').bind(phone).all();
   for (const u of results) {
     if ((await hashPass(pass, u.salt)) === u.pass_hash) {
       const token = randHex(32);
@@ -570,6 +593,7 @@ on('GET', '/api/parent', ['parent'], async ({ db, user }) => {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname === '/.well-known/assetlinks.json') return new Response(ASSETLINKS, { headers: { 'content-type': 'application/json' } });
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     const db = env.DB;
     try {
