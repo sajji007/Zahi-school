@@ -172,3 +172,8 @@ body.auth .link,body.auth .vtag{color:#fff;opacity:.9}
 .vtag{text-align:center;font:11px/1.4 system-ui;color:var(--mut)}
 @media print{header{border-radius:0}body{background:#fff}}
 .hb[hidden]{display:none}
+/* language button + English mode */
+.hb.lang{font:700 13px/1 system-ui,sans-serif;padding:0 14px;min-width:auto}
+body.en{font:15px/1.6 system-ui,'Segoe UI',Roboto,sans-serif}
+body.en header h1{line-height:1.3}
+body.en .row .t b,body.en .tile{font-weight:600}

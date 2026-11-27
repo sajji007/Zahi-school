@@ -1,4 +1,38 @@
 const APP_VERSION = '4.0';
+// ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
+let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
+let trRe = null;
+const UL = 'ء-ي٠-٩ٱ-ۓۺ-ۿ';
+function trText(t) {
+  if (!t || !/[؀-ۿ]/.test(t)) return t;
+  const D = window.ZS_EN || {};
+  if (!trRe) trRe = new RegExp(`(?<![${UL}])(${Object.keys(D).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![${UL}])`, 'g');
+  return t.replace(trRe, m => D[m]).replace(/۔/g, '.').replace(/،/g, ',').replace(/؟/g, '?');
+}
+function trNode(root) {
+  if (LANG !== 'en' || !root) return;
+  if (root.nodeType === 3) { if (!root.parentElement?.closest('.notr,script,style,textarea')) { const n = trText(root.nodeValue); if (n !== root.nodeValue) root.nodeValue = n; } return; }
+  if (root.nodeType !== 1 || root.closest('.notr,script,style')) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const list = [];
+  while (w.nextNode()) list.push(w.currentNode);
+  list.forEach(trNode);
+  [root, ...root.querySelectorAll('[placeholder],[aria-label],[title]')].forEach(e => ['placeholder', 'aria-label', 'title'].forEach(a => { const v = e.getAttribute && e.getAttribute(a); if (v && /[؀-ۿ]/.test(v)) e.setAttribute(a, trText(v)); }));
+}
+const trObs = new MutationObserver(ms => {
+  if (LANG !== 'en') return;
+  for (const m of ms) { if (m.type === 'characterData') trNode(m.target); else m.addedNodes.forEach(trNode); }
+  if (/[؀-ۿ]/.test(document.title)) document.title = trText(document.title);
+});
+function applyLang() {
+  const en = LANG === 'en';
+  document.documentElement.lang = en ? 'en' : 'ur'; document.documentElement.dir = en ? 'ltr' : 'rtl';
+  document.body.classList.toggle('en', en);
+  const b = document.getElementById('lgBtn'); if (b) { b.textContent = en ? 'اردو' : 'English'; b.setAttribute('aria-label', en ? 'اردو میں بدلیں' : 'Switch to English'); }
+  if (en) trNode(document.body);
+}
+function setLang(l) { LANG = l; try { localStorage.setItem('zlang', l); } catch (e) {} applyLang(); document.dispatchEvent(new Event('zlang')); }
+trObs.observe(document.body, { subtree: true, childList: true, characterData: true });
+applyLang();
 // Zahi School — app v2 (talks to the server at /api)
 {
 const SUBJ = ['اردو', 'ریاضی', 'انگریزی', 'سائنس', 'اسلامیات', 'معاشرتی علوم', 'کمپیوٹر', 'ناظرہ'];
@@ -833,6 +867,7 @@ async function busy(b, fn) {
 function collectTT() { const rows = P.rows.filter(r => r.day == curDay()).sort((a, b) => a.period - b.period); document.querySelectorAll('[data-tt]').forEach(i => { const r = rows[+i.dataset.tt]; if (r) r[i.dataset.k] = i.value; }); }
 async function logout() { if (DESK && qGet().length) { toast('پہلے انٹرنیٹ آنے دیں تاکہ آف لائن اندراج آن لائن ہو جائیں، پھر لاگ آؤٹ کریں'); syncNow(); return; } cacheClear(); try { await POST('/api/logout'); } catch (e) {} setToken(null); me = null; S = {}; badges = {}; applyColor(); go('login'); }
 
+document.addEventListener('zlang', () => { render(); offBar(); });
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -842,6 +877,7 @@ document.addEventListener('click', e => {
   busy(b, async () => {
     switch (a) {
       case 'retry': render(); break;
+      case 'lang': setLang(LANG === 'en' ? 'ur' : 'en'); break;
       case 'logout': await logout(); break;
       case 'theme': { const r = document.documentElement, cur = r.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); r.dataset.theme = cur === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('zs_theme', r.dataset.theme); } catch (err) {} break; }
       case 'print': window.print(); break;
