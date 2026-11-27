@@ -140,3 +140,11 @@ CREATE TABLE IF NOT EXISTS messages (
   reply TEXT,
   reply_date TEXT
 );
+CREATE TABLE IF NOT EXISTS incomes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  school_id INTEGER NOT NULL,
+  date TEXT NOT NULL,
+  category TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT ''
+);

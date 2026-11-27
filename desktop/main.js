@@ -1,0 +1,50 @@
+// Zahi School desktop: opens the online system in its own window (no browser bar).
+// Same data as the mobile app and website. Printing (receipts, challans, result cards) uses Windows printers.
+const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const DEFAULT_URL = 'https://school.zahi.pk';
+const cfgFile = () => path.join(app.getPath('userData'), 'config.json');
+const loadCfg = () => { try { return JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { return {}; } };
+const saveCfg = c => { try { fs.writeFileSync(cfgFile(), JSON.stringify(c)); } catch {} };
+const homeUrl = () => loadCfg().url || DEFAULT_URL;
+const ALLOWED = /^https:\/\/([a-z0-9-]+\.)?zahi\.pk(\/|$)/i;
+
+let win;
+function open() {
+  win = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 900, minHeight: 600, title: 'Zahi School',
+    icon: path.join(__dirname, 'build', 'icon.png'), backgroundColor: '#F2F4F8', show: false,
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
+  });
+  win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!ALLOWED.test(url) && !url.startsWith('file:')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
+  win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => { if (isMain && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'), { query: { to: homeUrl() } }); });
+  win.loadURL(homeUrl());
+}
+
+const links = [['school.zahi.pk (سب اسکول)', 'https://school.zahi.pk'], ['apex.zahi.pk', 'https://apex.zahi.pk']];
+function menu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'Zahi School', submenu: [
+      { label: 'Home', accelerator: 'Alt+Home', click: () => win.loadURL(homeUrl()) },
+      { label: 'Reload', accelerator: 'F5', click: () => win.reload() },
+      { label: 'Print', accelerator: 'Ctrl+P', click: () => win.webContents.print({ printBackground: true }) },
+      { type: 'separator' },
+      { label: 'School link', submenu: links.map(([t, u]) => ({ label: t, type: 'radio', checked: homeUrl() === u, click: () => { saveCfg({ ...loadCfg(), url: u }); win.loadURL(u); } })) },
+      { type: 'separator' },
+      { label: 'Exit', role: 'quit' },
+    ] },
+    { label: 'View', submenu: [{ role: 'zoomIn', accelerator: 'Ctrl+=' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }] },
+    { label: 'Help', submenu: [{ label: 'About', click: () => dialog.showMessageBox(win, { title: 'Zahi School', message: 'Zahi School ' + app.getVersion(), detail: 'Zahi Apps — school management.\n' + homeUrl() }) }] },
+  ]));
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.whenReady().then(() => { menu(); open(); });
+  app.on('window-all-closed', () => app.quit());
+}

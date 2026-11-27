@@ -55,6 +55,12 @@ const MIGRATIONS = [
   ['ALTER TABLE schools ADD COLUMN color TEXT', 'ALTER TABLE schools ADD COLUMN phone TEXT', 'ALTER TABLE schools ADD COLUMN address TEXT'],
   ['ALTER TABLE schools ADD COLUMN slug TEXT'],
   ['ALTER TABLE schools ADD COLUMN logo TEXT'],
+  // new roles (accountant, super): SQLite cannot change a CHECK, so the users table is rebuilt
+  ["CREATE TABLE users_new (id INTEGER PRIMARY KEY AUTOINCREMENT, school_id INTEGER NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','teacher','parent','accountant','super')), name TEXT NOT NULL, phone TEXT NOT NULL, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL DEFAULT (datetime('now')), salary INTEGER NOT NULL DEFAULT 0)",
+   'INSERT INTO users_new (id, school_id, role, name, phone, pass_hash, salt, active, created) SELECT id, school_id, role, name, phone, pass_hash, salt, active, created FROM users',
+   'DROP TABLE users', 'ALTER TABLE users_new RENAME TO users', 'CREATE INDEX IF NOT EXISTS users_phone ON users(phone)',
+   'ALTER TABLE schools ADD COLUMN active INTEGER NOT NULL DEFAULT 1',
+   'ALTER TABLE expenses ADD COLUMN user_id INTEGER', 'ALTER TABLE expenses ADD COLUMN salary_month TEXT'],
 ];
 // A school's own address, e.g. apex.zahi.pk -> the school whose slug is "apex".
 // school.zahi.pk (and anything else) is the shared door for every school.
@@ -88,8 +94,8 @@ async function auth(req, db) {
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
   if (!token) return null;
   const row = await db.prepare(
-    `SELECT u.id, u.school_id, u.role, u.name, u.phone FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token = ? AND s.expires > datetime('now') AND u.active = 1`).bind(token).first();
+    `SELECT u.id, u.school_id, u.role, u.name, u.phone FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN schools sc ON sc.id = u.school_id
+     WHERE s.token = ? AND s.expires > datetime('now') AND u.active = 1 AND (u.role = 'super' OR sc.active = 1)`).bind(token).first();
   return row ? { ...row, token } : null;
 }
 
@@ -102,7 +108,11 @@ const on = (method, path, roles, fn) => {
 };
 const STAFF = ['admin', 'teacher'];
 const ADMIN = ['admin'];
-const ANY = ['admin', 'teacher', 'parent'];
+const FIN = ['admin', 'accountant'];
+const OFFICE = ['admin', 'teacher', 'accountant'];
+const SUPER = ['super'];
+const ANY = ['admin', 'teacher', 'parent', 'accountant', 'super'];
+const STAFF_ROLES = "('teacher','accountant')";
 
 // --- public ---
 on('POST', '/api/setup', null, async ({ db, body, env }) => {
@@ -128,13 +138,19 @@ on('POST', '/api/login', null, async ({ db, body, url }) => {
   const { results } = hs
     ? await db.prepare('SELECT * FROM users WHERE phone = ? AND active = 1 AND school_id = ?').bind(phone, hs.id).all()
     : await db.prepare('SELECT * FROM users WHERE phone = ? AND active = 1').bind(phone).all();
+  let blocked = false;
   for (const u of results) {
     if ((await hashPass(pass, u.salt)) === u.pass_hash) {
+      if (u.role !== 'super') {
+        const sc = await db.prepare('SELECT active FROM schools WHERE id = ?').bind(u.school_id).first();
+        if (!sc || !sc.active) { blocked = true; continue; }
+      }
       const token = randHex(32);
       await db.prepare("INSERT INTO sessions (token, user_id, expires) VALUES (?,?,datetime('now','+30 days'))").bind(token, u.id).run();
       return json({ token });
     }
   }
+  if (blocked) return fail('اس اسکول کا اکاؤنٹ عارضی طور پر بند ہے۔ زاہی ایپس سے رابطہ کریں۔', 403);
   return fail('فون نمبر یا پاس ورڈ / PIN غلط ہے', 401);
 });
 
@@ -144,7 +160,7 @@ on('POST', '/api/logout', ANY, async ({ db, user }) => {
   return json({ ok: true });
 });
 on('GET', '/api/me', ANY, async ({ db, user }) => {
-  const school = await db.prepare('SELECT id, name, color, phone, address, logo FROM schools WHERE id = ?').bind(user.school_id).first();
+  const school = user.role === 'super' ? { id: 0, name: 'زاہی ایپس', color: '#111827' } : await db.prepare('SELECT id, name, color, phone, address, logo FROM schools WHERE id = ?').bind(user.school_id).first();
   const { results: classes } = await db.prepare('SELECT id, name FROM classes WHERE school_id = ? ORDER BY name').bind(user.school_id).all();
   return json({ user: { id: user.id, role: user.role, name: user.name, phone: user.phone }, school, classes, today: today(), months: lastMonths() });
 });
@@ -184,17 +200,33 @@ on('DELETE', '/api/classes/:id', ADMIN, async ({ db, user, p }) => {
   return json({ ok: true });
 });
 on('GET', '/api/teachers', ADMIN, async ({ db, user }) => {
-  const { results } = await db.prepare("SELECT id, name, phone FROM users WHERE school_id = ? AND role = 'teacher' AND active = 1 ORDER BY name").bind(user.school_id).all();
+  const { results } = await db.prepare(`SELECT id, name, phone, role, salary FROM users WHERE school_id = ? AND role IN ${STAFF_ROLES} AND active = 1 ORDER BY role DESC, name`).bind(user.school_id).all();
   return json(results);
 });
 on('POST', '/api/teachers', ADMIN, async ({ db, user, body }) => {
   if (!body.name || !body.phone) return fail('نام اور فون لکھیں');
+  const role = body.role === 'accountant' ? 'accountant' : 'teacher';
+  const ex = await db.prepare(`SELECT id FROM users WHERE school_id = ? AND phone = ? AND role IN ${STAFF_ROLES} AND active = 1`).bind(user.school_id, normPhone(body.phone)).first();
+  if (ex) return fail('اس نمبر کا اکاؤنٹ پہلے سے ہے');
   const pass = body.password && String(body.password).length >= 4 ? String(body.password) : randPin() + randPin();
-  await newUser(db, user.school_id, 'teacher', body.name, body.phone, pass);
+  const r = await newUser(db, user.school_id, role, body.name, body.phone, pass);
+  if (+body.salary > 0) await db.prepare('UPDATE users SET salary = ? WHERE id = ?').bind(Math.round(+body.salary), r.meta.last_row_id).run();
   return json({ ok: true, password: pass });
 });
+on('POST', '/api/teachers/:id', ADMIN, async ({ db, user, p, body }) => {
+  await db.prepare(`UPDATE users SET salary = ? WHERE id = ? AND school_id = ? AND role IN ${STAFF_ROLES}`).bind(Math.max(0, Math.round(+body.salary || 0)), p.id, user.school_id).run();
+  return json({ ok: true });
+});
+on('POST', '/api/teachers/:id/password', ADMIN, async ({ db, user, p }) => {
+  const u = await db.prepare(`SELECT id FROM users WHERE id = ? AND school_id = ? AND role IN ${STAFF_ROLES} AND active = 1`).bind(p.id, user.school_id).first();
+  if (!u) return fail('نہیں ملا', 404);
+  const pass = randPin() + randPin(), salt = randHex(16);
+  await db.prepare('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?').bind(await hashPass(pass, salt), salt, u.id).run();
+  await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id).run();
+  return json({ password: pass });
+});
 on('DELETE', '/api/teachers/:id', ADMIN, async ({ db, user, p }) => {
-  await db.prepare("UPDATE users SET active = 0 WHERE id = ? AND school_id = ? AND role = 'teacher'").bind(p.id, user.school_id).run();
+  await db.prepare(`UPDATE users SET active = 0 WHERE id = ? AND school_id = ? AND role IN ${STAFF_ROLES}`).bind(p.id, user.school_id).run();
   await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(p.id).run();
   return json({ ok: true });
 });
@@ -217,7 +249,7 @@ on('GET', '/api/dashboard', ADMIN, async ({ db, user }) => {
 });
 
 // --- students ---
-on('GET', '/api/students', STAFF, async ({ db, user, url }) => {
+on('GET', '/api/students', OFFICE, async ({ db, user, url }) => {
   const cid = url.searchParams.get('class_id'), q = (url.searchParams.get('q') || '').trim(), m = thisMonth();
   let sql = `SELECT s.*, c.name class_name, (SELECT 1 FROM fees f WHERE f.student_id = s.id AND f.month = ?) paid
     FROM students s JOIN classes c ON c.id = s.class_id WHERE s.school_id = ? AND s.active = 1`;
@@ -251,7 +283,7 @@ on('POST', '/api/students', ADMIN, async ({ db, user, body }) => {
   if (!parent) { pin = randPin(); await newUser(db, user.school_id, 'parent', father, ph, pin); }
   return json({ id: newId, pin });
 });
-on('GET', '/api/students/:id', STAFF, async ({ db, user, p }) => {
+on('GET', '/api/students/:id', OFFICE, async ({ db, user, p }) => {
   const s = await db.prepare('SELECT s.*, c.name class_name FROM students s JOIN classes c ON c.id = s.class_id WHERE s.id = ? AND s.school_id = ? AND s.active = 1').bind(p.id, user.school_id).first();
   if (!s) return fail('طالب علم نہیں ملا', 404);
   return json(await studentDetail(db, s));
@@ -375,14 +407,14 @@ on('POST', '/api/marks', STAFF, async ({ db, user, body }) => {
 });
 
 // --- fees ---
-on('GET', '/api/fees', ADMIN, async ({ db, user, url }) => {
+on('GET', '/api/fees', FIN, async ({ db, user, url }) => {
   const m = url.searchParams.get('month') || thisMonth();
   const { results } = await db.prepare(`SELECT s.id, s.name, s.father, s.phone, s.fee, c.name class_name, f.amount, f.paid_date FROM students s
     JOIN classes c ON c.id = s.class_id LEFT JOIN fees f ON f.student_id = s.id AND f.month = ?
     WHERE s.school_id = ? AND s.active = 1 ORDER BY c.name, s.roll`).bind(m, user.school_id).all();
   return json({ month: m, students: results });
 });
-on('POST', '/api/fees/pay', ADMIN, async ({ db, user, body }) => {
+on('POST', '/api/fees/pay', FIN, async ({ db, user, body }) => {
   const s = await db.prepare('SELECT fee FROM students WHERE id = ? AND school_id = ?').bind(body.student_id, user.school_id).first();
   if (!s) return fail('نہیں ملا', 404);
   const amt = body.amount != null && body.amount !== '' ? +body.amount : s.fee;
@@ -390,7 +422,7 @@ on('POST', '/api/fees/pay', ADMIN, async ({ db, user, body }) => {
     .bind(user.school_id, body.student_id, body.month || thisMonth(), amt, today()).run();
   return json({ ok: true });
 });
-on('POST', '/api/fees/unpay', ADMIN, async ({ db, user, body }) => {
+on('POST', '/api/fees/unpay', FIN, async ({ db, user, body }) => {
   await db.prepare('DELETE FROM fees WHERE student_id = ? AND month = ? AND school_id = ?').bind(body.student_id, body.month, user.school_id).run();
   return json({ ok: true });
 });
@@ -440,21 +472,22 @@ on('POST', '/api/timetable', ADMIN, async ({ db, user, body }) => {
 });
 
 // --- expenses ---
-on('GET', '/api/expenses', ADMIN, async ({ db, user, url }) => {
+on('GET', '/api/expenses', FIN, async ({ db, user, url }) => {
   const m = url.searchParams.get('month') || thisMonth();
-  const [ex, inc] = await db.batch([
+  const [ex, inc, oth] = await db.batch([
     db.prepare('SELECT * FROM expenses WHERE school_id = ? AND date LIKE ? ORDER BY date DESC, id DESC').bind(user.school_id, m + '%'),
-    db.prepare('SELECT COALESCE(SUM(amount),0) amt FROM fees WHERE school_id = ? AND month = ?').bind(user.school_id, m),
+    db.prepare('SELECT COALESCE(SUM(amount),0) amt FROM fees WHERE school_id = ? AND paid_date LIKE ?').bind(user.school_id, m + '%'),
+    db.prepare('SELECT COALESCE(SUM(amount),0) amt FROM incomes WHERE school_id = ? AND date LIKE ?').bind(user.school_id, m + '%'),
   ]);
-  return json({ month: m, items: ex.results, income: inc.results[0].amt });
+  return json({ month: m, items: ex.results, income: inc.results[0].amt + oth.results[0].amt, feeIncome: inc.results[0].amt, otherIncome: oth.results[0].amt });
 });
-on('POST', '/api/expenses', ADMIN, async ({ db, user, body }) => {
+on('POST', '/api/expenses', FIN, async ({ db, user, body }) => {
   const amt = Math.round(+body.amount);
   if (!body.category || !(amt > 0)) return fail('قسم اور رقم لکھیں');
   await db.prepare('INSERT INTO expenses (school_id, date, category, amount, note) VALUES (?,?,?,?,?)').bind(user.school_id, body.date || today(), body.category, amt, body.note || '').run();
   return json({ ok: true });
 });
-on('DELETE', '/api/expenses/:id', ADMIN, async ({ db, user, p }) => {
+on('DELETE', '/api/expenses/:id', FIN, async ({ db, user, p }) => {
   await db.prepare('DELETE FROM expenses WHERE id = ? AND school_id = ?').bind(p.id, user.school_id).run();
   return json({ ok: true });
 });
@@ -463,7 +496,7 @@ on('DELETE', '/api/expenses/:id', ADMIN, async ({ db, user, p }) => {
 on('GET', '/api/staff-att', ADMIN, async ({ db, user, url }) => {
   const date = url.searchParams.get('date') || today();
   const { results } = await db.prepare(`SELECT u.id, u.name, u.phone, a.status FROM users u LEFT JOIN staff_att a ON a.user_id = u.id AND a.date = ?
-    WHERE u.school_id = ? AND u.role = 'teacher' AND u.active = 1 ORDER BY u.name`).bind(date, user.school_id).all();
+    WHERE u.school_id = ? AND u.role IN ${STAFF_ROLES} AND u.active = 1 ORDER BY u.name`).bind(date, user.school_id).all();
   const { results: month } = await db.prepare(`SELECT user_id, SUM(CASE WHEN status='P' THEN 1 ELSE 0 END) p, COUNT(*) t FROM staff_att
     WHERE school_id = ? AND date LIKE ? GROUP BY user_id`).bind(user.school_id, date.slice(0, 7) + '%').all();
   const mm = Object.fromEntries(month.map(r => [r.user_id, r]));
@@ -473,7 +506,7 @@ on('POST', '/api/staff-att', ADMIN, async ({ db, user, body }) => {
   const date = body.date || today();
   if (date > today()) return fail('آنے والی تاریخ کی حاضری نہیں لگ سکتی');
   const items = Object.entries(body.items || {}).filter(([, v]) => ['P', 'A', 'L'].includes(v));
-  const { results } = await db.prepare("SELECT id FROM users WHERE school_id = ? AND role = 'teacher'").bind(user.school_id).all();
+  const { results } = await db.prepare(`SELECT id FROM users WHERE school_id = ? AND role IN ${STAFF_ROLES}`).bind(user.school_id).all();
   const ok = new Set(results.map(r => r.id));
   const st = items.filter(([k]) => ok.has(+k)).map(([k, v]) => db.prepare('INSERT INTO staff_att (school_id, user_id, date, status) VALUES (?,?,?,?) ON CONFLICT(user_id, date) DO UPDATE SET status = excluded.status').bind(user.school_id, +k, date, v));
   if (st.length) await db.batch(st);
@@ -572,7 +605,148 @@ on('GET', '/api/insights', ADMIN, async ({ db, user }) => {
     attendanceTrend: trend.results, feeTrend: feeTrend.results,
     money: { income, expense: exp.results[0].amt },
     pendingLeaves: pend.results[0].n, openMessages: msgs.results[0].n,
+    birthdays: (await db.prepare("SELECT s.id, s.name, s.father, s.phone, c.name class_name FROM students s JOIN classes c ON c.id = s.class_id WHERE s.school_id = ? AND s.active = 1 AND substr(s.dob, 6, 5) = ?").bind(sid, today().slice(5)).all()).results,
   });
+});
+
+// --- setup a Zahi super admin (needs SETUP_KEY) ---
+on('POST', '/api/setup-super', null, async ({ db, body, env }) => {
+  if (!env.SETUP_KEY || body.key !== env.SETUP_KEY) return fail('سیٹ اپ کی چابی غلط ہے', 403);
+  if (!body.name || !body.phone || String(body.password || '').length < 8) return fail('نام، فون اور کم از کم 8 حروف کا پاس ورڈ لکھیں');
+  const ex = await db.prepare("SELECT id FROM users WHERE role = 'super' AND phone = ? AND active = 1").bind(normPhone(body.phone)).first();
+  if (ex) return fail('اس نمبر کا سپر ایڈمن پہلے سے ہے');
+  await newUser(db, 0, 'super', body.name, body.phone, String(body.password));
+  return json({ ok: true });
+});
+
+// --- super admin: every school ---
+on('GET', '/api/super/schools', SUPER, async ({ db }) => {
+  const m = thisMonth();
+  const { results } = await db.prepare(`SELECT sc.id, sc.name, sc.slug, sc.active, sc.created, sc.color,
+      (SELECT COUNT(*) FROM students s WHERE s.school_id = sc.id AND s.active = 1) students,
+      (SELECT COUNT(*) FROM users u WHERE u.school_id = sc.id AND u.role IN ('teacher','accountant') AND u.active = 1) staff,
+      (SELECT COUNT(*) FROM users u WHERE u.school_id = sc.id AND u.role = 'parent' AND u.active = 1) parents,
+      (SELECT name || ' · ' || phone FROM users u WHERE u.school_id = sc.id AND u.role = 'admin' AND u.active = 1 ORDER BY id LIMIT 1) admin,
+      (SELECT MAX(date) FROM attendance a WHERE a.school_id = sc.id) last_att,
+      (SELECT COALESCE(SUM(amount),0) FROM fees f WHERE f.school_id = sc.id AND f.month = ?) fees_month
+    FROM schools sc ORDER BY sc.id`).bind(m).all();
+  return json(results);
+});
+on('POST', '/api/super/schools', SUPER, async ({ db, body }) => {
+  const { school, name, phone, password } = body;
+  if (!school || !name || !phone || String(password || '').length < 6) return fail('تمام خانے بھریں، پاس ورڈ کم از کم 6 حروف');
+  const slug = String(body.slug || '').toLowerCase().replace(/[^a-z0-9-]/g, '') || null;
+  if (slug && (SHARED_HOSTS.has(slug) || await db.prepare('SELECT id FROM schools WHERE slug = ?').bind(slug).first())) return fail('یہ لنک کا نام پہلے سے استعمال میں ہے');
+  const s = await db.prepare('INSERT INTO schools (name, slug) VALUES (?, ?)').bind(school, slug).run();
+  await newUser(db, s.meta.last_row_id, 'admin', name, phone, String(password));
+  return json({ id: s.meta.last_row_id });
+});
+on('POST', '/api/super/schools/:id', SUPER, async ({ db, p, body }) => {
+  if (body.active !== undefined) {
+    await db.prepare('UPDATE schools SET active = ? WHERE id = ?').bind(body.active ? 1 : 0, p.id).run();
+    if (!body.active) await db.prepare('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE school_id = ?)').bind(p.id).run();
+  }
+  if (body.slug !== undefined) {
+    const slug = String(body.slug || '').toLowerCase().replace(/[^a-z0-9-]/g, '') || null;
+    if (slug && (SHARED_HOSTS.has(slug) || await db.prepare('SELECT id FROM schools WHERE slug = ? AND id <> ?').bind(slug, p.id).first())) return fail('یہ لنک کا نام پہلے سے استعمال میں ہے');
+    await db.prepare('UPDATE schools SET slug = ? WHERE id = ?').bind(slug, p.id).run();
+  }
+  return json({ ok: true });
+});
+on('POST', '/api/super/schools/:id/admin-password', SUPER, async ({ db, p }) => {
+  const a = await db.prepare("SELECT id, phone FROM users WHERE school_id = ? AND role = 'admin' AND active = 1 ORDER BY id LIMIT 1").bind(p.id).first();
+  if (!a) return fail('اس اسکول کا ایڈمن نہیں ملا', 404);
+  const pass = randPin() + randPin(), salt = randHex(16);
+  await db.prepare('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?').bind(await hashPass(pass, salt), salt, a.id).run();
+  await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(a.id).run();
+  return json({ phone: a.phone, password: pass });
+});
+
+// --- accounts: other income, salaries, cash book, yearly report ---
+on('GET', '/api/incomes', FIN, async ({ db, user, url }) => {
+  const m = url.searchParams.get('month') || thisMonth();
+  const { results } = await db.prepare('SELECT * FROM incomes WHERE school_id = ? AND date LIKE ? ORDER BY date DESC, id DESC').bind(user.school_id, m + '%').all();
+  return json(results);
+});
+on('POST', '/api/incomes', FIN, async ({ db, user, body }) => {
+  const amt = Math.round(+body.amount);
+  if (!body.category || !(amt > 0)) return fail('قسم اور رقم لکھیں');
+  await db.prepare('INSERT INTO incomes (school_id, date, category, amount, note) VALUES (?,?,?,?,?)').bind(user.school_id, body.date || today(), body.category, amt, body.note || '').run();
+  return json({ ok: true });
+});
+on('DELETE', '/api/incomes/:id', FIN, async ({ db, user, p }) => {
+  await db.prepare('DELETE FROM incomes WHERE id = ? AND school_id = ?').bind(p.id, user.school_id).run();
+  return json({ ok: true });
+});
+on('GET', '/api/salaries', FIN, async ({ db, user, url }) => {
+  const m = url.searchParams.get('month') || thisMonth();
+  const { results } = await db.prepare(`SELECT u.id, u.name, u.phone, u.role, u.salary,
+      (SELECT e.id FROM expenses e WHERE e.user_id = u.id AND e.salary_month = ? LIMIT 1) paid_id,
+      (SELECT e.amount FROM expenses e WHERE e.user_id = u.id AND e.salary_month = ? LIMIT 1) paid_amount,
+      (SELECT e.date FROM expenses e WHERE e.user_id = u.id AND e.salary_month = ? LIMIT 1) paid_date,
+      (SELECT COUNT(*) FROM staff_att a WHERE a.user_id = u.id AND a.date LIKE ? AND a.status = 'A') absents
+    FROM users u WHERE u.school_id = ? AND u.role IN ${STAFF_ROLES} AND u.active = 1 ORDER BY u.name`).bind(m, m, m, m + '%', user.school_id).all();
+  return json({ month: m, staff: results });
+});
+on('POST', '/api/salaries/pay', FIN, async ({ db, user, body }) => {
+  const u = await db.prepare(`SELECT id, name, salary FROM users WHERE id = ? AND school_id = ? AND role IN ${STAFF_ROLES}`).bind(body.user_id, user.school_id).first();
+  if (!u) return fail('نہیں ملا', 404);
+  const m = body.month || thisMonth(), amt = Math.round(+(body.amount ?? u.salary));
+  if (!(amt > 0)) return fail('تنخواہ کی رقم لکھیں');
+  const ex = await db.prepare('SELECT id FROM expenses WHERE user_id = ? AND salary_month = ?').bind(u.id, m).first();
+  if (ex) return fail('اس مہینے کی تنخواہ پہلے ادا ہو چکی ہے');
+  await db.prepare("INSERT INTO expenses (school_id, date, category, amount, note, user_id, salary_month) VALUES (?,?,'تنخواہ',?,?,?,?)").bind(user.school_id, today(), amt, u.name + ' — ' + m, u.id, m).run();
+  return json({ ok: true });
+});
+on('GET', '/api/accounts/day', FIN, async ({ db, user, url }) => {
+  const d = url.searchParams.get('date') || today(), sid = user.school_id;
+  const [fees, inc, exp] = await db.batch([
+    db.prepare('SELECT f.amount, f.month, s.name, c.name class_name FROM fees f JOIN students s ON s.id = f.student_id JOIN classes c ON c.id = s.class_id WHERE f.school_id = ? AND f.paid_date = ? ORDER BY c.name, s.name').bind(sid, d),
+    db.prepare('SELECT category, amount, note FROM incomes WHERE school_id = ? AND date = ?').bind(sid, d),
+    db.prepare('SELECT category, amount, note FROM expenses WHERE school_id = ? AND date = ?').bind(sid, d),
+  ]);
+  return json({ date: d, fees: fees.results, incomes: inc.results, expenses: exp.results });
+});
+on('GET', '/api/accounts/year', FIN, async ({ db, user, url }) => {
+  const y = url.searchParams.get('year') || today().slice(0, 4), sid = user.school_id;
+  const [fees, inc, exp, cats] = await db.batch([
+    db.prepare("SELECT substr(paid_date,1,7) m, SUM(amount) amt FROM fees WHERE school_id = ? AND paid_date LIKE ? GROUP BY m").bind(sid, y + '%'),
+    db.prepare("SELECT substr(date,1,7) m, SUM(amount) amt FROM incomes WHERE school_id = ? AND date LIKE ? GROUP BY m").bind(sid, y + '%'),
+    db.prepare("SELECT substr(date,1,7) m, SUM(amount) amt FROM expenses WHERE school_id = ? AND date LIKE ? GROUP BY m").bind(sid, y + '%'),
+    db.prepare("SELECT category, SUM(amount) amt FROM expenses WHERE school_id = ? AND date LIKE ? GROUP BY category ORDER BY amt DESC").bind(sid, y + '%'),
+  ]);
+  const map = r => Object.fromEntries(r.results.map(x => [x.m, x.amt]));
+  const F = map(fees), I = map(inc), E = map(exp);
+  const months = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`).filter(m => m <= thisMonth());
+  return json({ year: y, months: months.map(m => ({ month: m, fees: F[m] || 0, other: I[m] || 0, expense: E[m] || 0 })), categories: cats.results });
+});
+
+// --- monthly attendance register and class result sheet ---
+on('GET', '/api/attendance/month', STAFF, async ({ db, user, url }) => {
+  const cid = url.searchParams.get('class_id'), m = url.searchParams.get('month') || thisMonth();
+  const [st, at] = await db.batch([
+    db.prepare('SELECT id, name, roll FROM students WHERE school_id = ? AND class_id = ? AND active = 1 ORDER BY roll, name').bind(user.school_id, cid),
+    db.prepare('SELECT a.student_id, a.date, a.status FROM attendance a JOIN students s ON s.id = a.student_id WHERE a.school_id = ? AND s.class_id = ? AND a.date LIKE ?').bind(user.school_id, cid, m + '%'),
+  ]);
+  const map = {};
+  for (const r of at.results) (map[r.student_id] ??= {})[r.date.slice(8)] = r.status;
+  return json({ month: m, students: st.results.map(s => ({ ...s, days: map[s.id] || {} })) });
+});
+on('GET', '/api/results/class', STAFF, async ({ db, user, url }) => {
+  const cid = url.searchParams.get('class_id'), name = url.searchParams.get('name');
+  const [st, mk] = await db.batch([
+    db.prepare('SELECT id, name, roll, father FROM students WHERE school_id = ? AND class_id = ? AND active = 1 ORDER BY roll, name').bind(user.school_id, cid),
+    db.prepare('SELECT t.subject, t.total, mk.student_id, mk.marks FROM tests t LEFT JOIN marks mk ON mk.test_id = t.id WHERE t.school_id = ? AND t.class_id = ? AND t.name = ? ORDER BY t.subject').bind(user.school_id, cid, name),
+  ]);
+  const subjects = [...new Map(mk.results.map(r => [r.subject, r.total])).entries()].map(([subject, total]) => ({ subject, total }));
+  const rows = st.results.map(s => {
+    const marks = {}; let got = 0, tot = 0;
+    for (const r of mk.results) if (r.student_id === s.id && r.marks != null) { marks[r.subject] = r.marks; got += r.marks; tot += r.total; }
+    return { ...s, marks, got, tot, pct: tot ? Math.round(got / tot * 100) : null };
+  });
+  const ranked = rows.filter(r => r.tot).sort((a, b) => b.got - a.got);
+  rows.forEach(r => { r.pos = r.tot ? ranked.findIndex(x => x.id === r.id) + 1 : null; });
+  return json({ name, subjects, rows });
 });
 
 // --- parent ---

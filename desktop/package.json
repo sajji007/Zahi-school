@@ -1,0 +1,19 @@
+{
+  "name": "zahi-school-desktop",
+  "productName": "Zahi School",
+  "version": "1.0.0",
+  "description": "Zahi School — school management (desktop)",
+  "author": "Zahi Apps",
+  "main": "main.js",
+  "scripts": { "start": "electron .", "dist": "electron-builder --win nsis portable --publish never" },
+  "devDependencies": { "electron": "33.4.11", "electron-builder": "25.1.8" },
+  "build": {
+    "appId": "pk.zahi.school.desktop",
+    "productName": "Zahi School",
+    "directories": { "buildResources": "build", "output": "dist" },
+    "files": ["main.js", "offline.html", "build/icon.png"],
+    "win": { "icon": "build/icon.ico", "artifactName": "${productName}-${version}-${arch}-${target}.${ext}" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Zahi School" },
+    "portable": { "artifactName": "ZahiSchool-portable.exe" }
+  }
+}
