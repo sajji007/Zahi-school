@@ -1,3 +1,4 @@
+const APP_VERSION = '4.0';
 // Zahi School — app v2 (talks to the server at /api)
 {
 const SUBJ = ['اردو', 'ریاضی', 'انگریزی', 'سائنس', 'اسلامیات', 'معاشرتی علوم', 'کمپیوٹر', 'ناظرہ'];
@@ -198,6 +199,28 @@ async function api(method, path, body) {
   return d;
 }
 
+// Restore: first save today's data (desktop), then replace it with the chosen backup, part by part.
+async function restoreRun() {
+  const b = P.rsData; if (!b) return;
+  if (offline || (DESK && qGet().length)) { toast('پہلے انٹرنیٹ آنے دیں'); return; }
+  const prog = t => { P.rs = t; render(); };
+  if (DESK) { prog('موجودہ ڈیٹا کا بیک اپ بن رہا ہے…'); await dailyBackup(true); }
+  prog('واپس لایا جا رہا ہے… پروگرام بند نہ کریں');
+  await POST('/api/restore/start', { school_id: b.school.id });
+  const order = ['classes', 'students', 'tests', 'marks', 'attendance', 'homework', 'fees', 'announcements', 'timetable', 'expenses', 'staff_att', 'leaves', 'messages', 'incomes'];
+  const total = order.reduce((a, t) => a + (b.tables[t] || []).length, 0) || 1; let done = 0;
+  for (const t of order) {
+    const rows = b.tables[t] || [];
+    for (let i = 0; i < rows.length; i += 200) {
+      await POST('/api/restore/rows', { table: t, rows: rows.slice(i, i + 200) });
+      done += Math.min(200, rows.length - i); prog(`واپس لایا جا رہا ہے… ${Math.round(done * 100 / total)}% — پروگرام بند نہ کریں`);
+    }
+  }
+  cacheClear(); await loadMe(); P.rsData = null;
+  prog('✓ ڈیٹا واپس آ گیا۔ فائل کی تاریخ: ' + esc(new Date(b.exported_at).toLocaleString('ur-PK')));
+  toast('ڈیٹا واپس آ گیا'); warmCache();
+}
+
 // Desktop: keep the main screens' data on the laptop, so they open even with no internet.
 async function warmCache() {
   if (!DESK || !me || offline) return;
@@ -229,13 +252,14 @@ const GET = p => api('GET', p), POST = (p, b) => api('POST', p, b || {}), DEL = 
 function head(t, sub) { $('#ttl').innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : ''); document.title = t + ' · زاہی اسکول'; }
 function navR() {
   const n = $('#nav'), side = $('#side'), h = $('#hBtn');
+  document.body.classList.toggle('auth', !me);
   if (!me) { n.hidden = true; side.innerHTML = ''; h.hidden = true; return; }
   const cur = PARENT_OF[view] || view, b = k => badges[k] ? `<span class="badge">${badges[k]}</span>` : '';
   n.hidden = false;
   n.innerHTML = BOTTOM[role()].map(k => `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0].split(' ')[0]}${b(k)}</button>`).join('');
   side.innerHTML = `<div class="brand">${logoImg(44) || `<div class="logo">${esc(school().trim()[0] || 'ز')}</div>`}<div><b>${esc(school())}</b><span>${esc(me.user.name)} · ${ROLE_NAME[role()]}</span></div></div>`
     + MENU[role()].map(k => `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0]}${b(k)}</button>`).join('')
-    + `<button data-act="logout">${icon('out')}لاگ آؤٹ</button>`;
+    + `<button data-act="logout">${icon('out')}لاگ آؤٹ</button><div class="ver">Zahi School · ورژن ${APP_VERSION}</div>`;
   h.hidden = false; h.innerHTML = icon('out'); h.setAttribute('aria-label', 'لاگ آؤٹ'); h.dataset.act = 'logout';
   const sb = $('#sBtn'); if (sb) { sb.hidden = !['admin', 'accountant'].includes(role()); if (!sb.innerHTML) sb.innerHTML = icon('search'); }
 }
@@ -285,13 +309,13 @@ syncProbs() {
 },
 login() {
   head(brand ? brand.name : 'زاہی اسکول', brand ? 'اسکول، اساتذہ اور والدین کے لیے' : 'اسکول، اساتذہ اور والدین — ایک ایپ میں');
-  return `${logoOf() ? `<div style="text-align:center">${logoImg(120, 'background:#fff;box-shadow:var(--sh)')}</div>` : ''}<div class="card" style="max-width:460px;width:100%;margin:0 auto;gap:10px">
+  return `<div class="hero"><div class="lg">${logoOf() ? `<img src="${esc(logoOf())}" alt="">` : esc((brand ? brand.name : 'ز').trim()[0])}</div><p>خوش آمدید — اپنا موبائل نمبر اور پاس ورڈ لکھیں</p></div><div class="card" style="max-width:460px;width:100%;margin:0 auto;gap:10px">
   <form id="lf" style="display:flex;flex-direction:column;gap:10px">
   <label class="f">موبائل نمبر<input name="phone" inputmode="tel" required class="num" placeholder="03001234567" autocomplete="username"></label>
   <label class="f">پاس ورڈ / PIN<input name="password" type="password" required autocomplete="current-password"></label>
   <button class="btn" type="submit">لاگ ان</button></form>
   <div class="note">والدین: اسکول کا دیا ہوا 4 ہندسوں والا PIN لکھیں۔ ٹیچر اور انتظامیہ: اپنا پاس ورڈ۔</div></div>
-  ${brand ? '' : '<button class="link" data-go="setup">نیا اسکول رجسٹر کریں (صرف زاہی ایپس کے لیے)</button>'}`;
+  ${brand ? '' : '<button class="link" data-go="setup">نیا اسکول رجسٹر کریں (صرف زاہی ایپس کے لیے)</button>'}<div class="vtag">Zahi School · ورژن ${APP_VERSION}</div>`;
 },
 setup() {
   head('نیا اسکول', 'اسکول اور اس کا ایڈمن اکاؤنٹ بنائیں');
@@ -533,6 +557,11 @@ settings() {
   <div class="f note">اسکول کا رنگ</div><div class="chips">${COLORS.map(c => `<button type="button" class="sw${c === col ? ' on' : ''}" style="background:${c}" data-act="color" data-v="${c}" aria-label="رنگ ${c}"></button>`).join('')}</div>
   <button class="btn sm" type="submit">محفوظ کریں</button></form>
   <button class="btn o sm" data-act="theme">رات / دن کا انداز بدلیں</button>
+  ${role() === 'admin' ? `<div class="card" style="gap:8px"><b style="font-size:14px">بیک اپ</b>
+  <span class="note">${DESK ? 'یہ پروگرام روز خود بیک اپ بناتا ہے: Documents → Zahi School Backup' : 'لیپ ٹاپ والا Zahi School پروگرام روز خود بیک اپ بناتا ہے۔'} نیچے والے بٹن سے اسی فائل سے سارا ڈیٹا واپس لا سکتے ہیں (طلبہ، کلاسیں، فیس، حاضری، نمبر، اخراجات وغیرہ)۔ لاگ ان اور سیٹنگز ویسی ہی رہیں گی۔</span>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn o sm" style="width:auto" data-act="backupNow">ابھی بیک اپ بنائیں</button>
+  <label class="btn o sm" style="width:auto;cursor:pointer">بیک اپ سے واپس لائیں (Restore)<input type="file" id="restoreIn" accept=".json,application/json" hidden></label></div>
+  ${P.rs ? `<div class="box">${P.rs}${P.rsData ? `<br><button class="btn sm" style="margin-top:8px" data-act="doRestore">${armed === 'rs' ? 'یقین ہے؟ دوبارہ دبائیں' : 'ہاں، اس فائل سے واپس لائیں'}</button>` : ''}</div>` : ''}</div>` : ''}
   <div class="card"><b style="font-size:14px">ایپ کا لنک</b><span class="num" dir="ltr">${esc(location.origin)}</span><span class="note">یہی لنک ٹیچرز اور والدین کو دیں۔ موبائل میں "Add to Home screen" کر لیں تو ایپ کی طرح کھلے گا۔</span></div>`;
 },
 password() {
@@ -809,7 +838,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
   const twoTap = key => { if (armed === key) return true; armed = key; render(); return false; };
-  if (!['delStu', 'delAnn', 'delT', 'delCls', 'unpay', 'delExp', 'delInc', 'toggleSchool'].includes(a)) armed = '';
+  if (!['delStu', 'delAnn', 'delT', 'delCls', 'unpay', 'delExp', 'delInc', 'toggleSchool', 'doRestore'].includes(a)) armed = '';
   busy(b, async () => {
     switch (a) {
       case 'retry': render(); break;
@@ -836,6 +865,8 @@ document.addEventListener('click', e => {
       case 'openPrint': go(v, { tn: S.tn }); break;
       case 'resetPin': { const r = await POST(`/api/students/${id}/pin`); P.pin = r.pin; render(); break; }
       case 'delStu': if (twoTap('ds')) { await DEL('/api/students/' + id); toast('طالب علم خارج'); go('students'); } break;
+      case 'backupNow': if (DESK) await dailyBackup(true); else { const r = await fetchRetry('/api/backup', { headers: { authorization: 'Bearer ' + token } }, 2); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `${me.school.slug || 'school-' + me.school.id}-${today()}.json`; a.click(); toast('بیک اپ فائل ڈاؤن لوڈ ہو گئی'); } break;
+      case 'doRestore': if (twoTap('rs')) { armed = ''; await restoreRun(); } break;
       case 'clrProbs': ls.set('zqp', []); offBar(); go(HOME[role()]); break;
       case 'pay': await POST('/api/fees/pay', { student_id: +id, month: P.m || me.months[0] }); toast('فیس وصول'); render(); break;
       case 'receipt': { const m = P.m || me.months[0]; const d = await GET('/api/fees?month=' + m); go('receipt', { s: d.students.find(x => x.id == id), m }); break; }
@@ -879,6 +910,16 @@ document.addEventListener('click', e => {
 document.addEventListener('change', async e => {
   if (e.target.id === 'attDate') { P.date = e.target.value; P.data = null; render(); }
   if (e.target.id === 'acDate') { P.date = e.target.value; render(); }
+  if (e.target.id === 'restoreIn' && e.target.files[0]) {
+    try {
+      const b = JSON.parse(await e.target.files[0].text());
+      if (b.app !== 'Zahi School' || !b.tables || !b.school) throw new Error();
+      if (b.school.id !== me.school.id) { P.rs = 'یہ بیک اپ کسی اور اسکول (' + esc(b.school.name) + ') کا ہے — اپنے اسکول کی فائل چنیں۔'; P.rsData = null; render(); return; }
+      P.rsData = b; const n = k => (b.tables[k] || []).length;
+      P.rs = `فائل: <b>${esc(e.target.files[0].name)}</b><br>تاریخ: ${esc(new Date(b.exported_at).toLocaleString('ur-PK'))}<br>${n('students')} طلبہ، ${n('classes')} کلاسیں، ${n('fees')} فیس، ${n('attendance')} حاضری<br><b>دھیان دیں:</b> اسکول کا موجودہ ڈیٹا ہٹ کر اس فائل والا آ جائے گا۔ اس سے پہلے موجودہ ڈیٹا کا بیک اپ خود بن جائے گا۔ انٹرنیٹ چلتا رہنا چاہیے۔`;
+      render();
+    } catch (err) { P.rs = 'یہ Zahi School کی بیک اپ فائل نہیں ہے۔'; P.rsData = null; render(); }
+  }
   if (e.target.id === 'logoIn' && e.target.files[0]) { try { P.logo = await shrinkImage(e.target.files[0]); render(); toast('لوگو لگ گیا — "محفوظ کریں" دبائیں'); } catch (err) { toast('یہ تصویر نہیں کھل سکی'); } }
 });
 document.addEventListener('submit', e => {
@@ -911,7 +952,19 @@ document.addEventListener('submit', e => {
   });
 });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(r => r.update()).catch(() => {});
+// Always run the newest version: if the server has a newer one, drop old saved app files and reload once.
+(async () => {
+  try {
+    const r = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' }); const v = (await r.json()).v;
+    if (v && v !== APP_VERSION && sessionStorage.getItem('zv') !== v) {
+      sessionStorage.setItem('zv', v);
+      if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+      if (navigator.serviceWorker) for (const g of await navigator.serviceWorker.getRegistrations()) await g.unregister();
+      location.reload();
+    }
+  } catch (e) {}
+})();
 (async () => {
   try { brand = await GET('/api/brand'); applyColor(); } catch (e) {}
   if (token) { try { await loadMe(); view = HOME[role()]; refreshBadges(); dailyBackup(); warmCache(); } catch (e) { if (!e.net) { setToken(null); me = null; } } }

@@ -1,6 +1,6 @@
 // Zahi School desktop: opens the online system in its own window (no browser bar).
 // Same data as the mobile app and website. Printing (receipts, challans, result cards) uses Windows printers.
-const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -63,6 +63,6 @@ function menu() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  app.whenReady().then(() => { menu(); open(); });
+  app.whenReady().then(async () => { try { await session.defaultSession.clearCache(); } catch {} menu(); open(); });
   app.on('window-all-closed', () => app.quit());
 }

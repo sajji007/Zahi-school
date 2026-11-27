@@ -106,3 +106,69 @@ input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{out
 .sign{display:flex;justify-content:space-between;margin-top:36px;font-size:12px}
 @media print{header,aside,nav#nav,.noprint,.toast{display:none!important}body,main{background:#fff;padding:0}.paper{box-shadow:none;padding:0}}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
+
+/* ================= v4 "Ultra" look =================
+   Deeper school-colour gradients, a dark sidebar, colourful tiles, floating bottom bar, glass login. */
+:root{--r:18px;--acc-d:color-mix(in srgb,var(--acc) 70%,#000);--acc-l:color-mix(in srgb,var(--acc) 60%,#fff);--sh:0 1px 2px rgba(16,24,40,.04),0 6px 18px rgba(16,24,40,.07);--sh2:0 10px 30px rgba(16,24,40,.14);--bg:light-dark(#EEF2F8,#0A0F19)}
+body{background:radial-gradient(1200px 500px at 100% -10%,color-mix(in srgb,var(--acc) 12%,transparent),transparent 60%),var(--bg);background-attachment:fixed}
+header{background:linear-gradient(135deg,var(--acc),var(--acc-d));padding:16px 20px 18px;border-radius:0 0 22px 22px;box-shadow:0 8px 24px color-mix(in srgb,var(--acc) 30%,transparent)}
+header h1{font-size:20px}
+header small{font-size:12.5px;opacity:.85}
+.hb{background:rgba(255,255,255,.18);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.25);border-radius:14px;transition:background .15s}
+.hb:hover{background:rgba(255,255,255,.3)}
+main{gap:14px;padding-top:18px}
+.card,.row,.tbl,.tile,.paper{border-radius:var(--r);border:1px solid light-dark(rgba(16,24,40,.06),rgba(255,255,255,.06));box-shadow:var(--sh)}
+.card{padding:14px 16px}
+.row{padding:8px 16px;transition:transform .12s,box-shadow .12s}
+button.row:hover,.tile:hover{transform:translateY(-2px);box-shadow:var(--sh2)}
+.stat{position:relative;overflow:hidden;padding-top:16px}
+.stat::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,var(--acc),var(--acc-l))}
+.stat b{font-size:26px;letter-spacing:-.5px}
+.btn{border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc-d));box-shadow:0 6px 16px color-mix(in srgb,var(--acc) 28%,transparent);transition:transform .1s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 10px 22px color-mix(in srgb,var(--acc) 34%,transparent)}
+.btn:active{transform:translateY(0)}
+.btn.o,.btn.r{box-shadow:none;background:var(--card)}
+.chip{border-radius:20px;transition:background .12s}
+.chip.on{background:linear-gradient(135deg,var(--acc),var(--acc-d));box-shadow:0 4px 10px color-mix(in srgb,var(--acc) 25%,transparent)}
+input,select,textarea{border-radius:12px;background:light-dark(#F8FAFD,#111827);transition:border-color .12s,box-shadow .12s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--acc2);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 18%,transparent)}
+.box{border-radius:14px;border:1px dashed color-mix(in srgb,var(--acc) 35%,transparent)}
+/* colourful quick tiles */
+.tiles{gap:12px}
+.tile{padding:16px 8px 12px;gap:8px;font-weight:600;transition:transform .12s,box-shadow .12s}
+.tile .ic{width:46px;height:46px;padding:11px;border-radius:15px;color:#fff;background:linear-gradient(135deg,var(--t1,var(--acc)),var(--t2,var(--acc-d)));box-shadow:0 6px 14px color-mix(in srgb,var(--t1,var(--acc)) 35%,transparent)}
+.tile:nth-child(8n+1){--t1:#2563EB;--t2:#1E40AF}.tile:nth-child(8n+2){--t1:#16A34A;--t2:#166534}.tile:nth-child(8n+3){--t1:#F59E0B;--t2:#B45309}.tile:nth-child(8n+4){--t1:#DB2777;--t2:#9D174D}
+.tile:nth-child(8n+5){--t1:#7C3AED;--t2:#5B21B6}.tile:nth-child(8n+6){--t1:#0891B2;--t2:#155E75}.tile:nth-child(8n+7){--t1:#EA580C;--t2:#9A3412}.tile:nth-child(8n+8){--t1:#0D9488;--t2:#115E59}
+/* floating bottom bar on phones */
+nav#nav{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));height:64px;border-radius:22px;border:1px solid var(--line);box-shadow:var(--sh2);background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(10px);padding-bottom:0}
+nav#nav button{border-radius:18px;margin:6px 2px}
+nav#nav button.on{background:var(--soft)}
+main{padding-bottom:110px}
+.toast{bottom:92px;border-radius:14px;padding:8px 18px;box-shadow:var(--sh2)}
+/* dark sidebar on laptop */
+@media (min-width:900px){
+  aside{background:linear-gradient(180deg,#0F172A,#111C33);border:0;color:#E2E8F0;width:262px;padding:18px 12px}
+  aside .brand{padding:6px 8px 18px;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:8px}
+  aside .brand b{color:#fff}aside .brand span{color:#94A3B8}
+  aside .logo{background:linear-gradient(135deg,var(--acc),var(--acc-d));border-radius:14px}
+  aside button{color:#CBD5E1;padding:6px 12px;border-radius:12px;transition:background .12s,color .12s}
+  aside button:hover{background:rgba(255,255,255,.07);color:#fff}
+  aside button.on{background:linear-gradient(135deg,var(--acc),var(--acc-d));color:#fff;box-shadow:0 6px 16px color-mix(in srgb,var(--acc) 35%,transparent)}
+  aside .ver{margin-top:auto;padding:10px 12px 0;font:11px/1.4 system-ui;color:#64748B}
+  header{border-radius:0 0 0 22px;margin-inline-start:0}
+  main{padding:22px 24px 40px}
+  .tiles{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+/* login */
+body.auth{background:linear-gradient(150deg,var(--acc) 0%,var(--acc-d) 55%,#0B1220 100%) fixed}
+body.auth header{background:transparent;box-shadow:none;justify-content:center;text-align:center;padding-top:28px}
+body.auth header h1{font-size:24px}
+body.auth .hero{text-align:center;color:#fff;margin:4px 0 6px}
+body.auth .hero .lg{width:112px;height:112px;margin:0 auto 8px;border-radius:30px;background:#fff;display:grid;place-items:center;box-shadow:0 14px 40px rgba(0,0,0,.25);font:700 46px/1 system-ui;color:var(--acc)}
+body.auth .hero .lg img{width:96px;height:96px;object-fit:contain;border-radius:50%}
+body.auth .hero p{margin:0;opacity:.85;font-size:14px}
+body.auth main .card{background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(14px);border-radius:24px;box-shadow:0 24px 60px rgba(0,0,0,.28);padding:20px}
+body.auth .link,body.auth .vtag{color:#fff;opacity:.9}
+.vtag{text-align:center;font:11px/1.4 system-ui;color:var(--mut)}
+@media print{header{border-radius:0}body{background:#fff}}
+.hb[hidden]{display:none}

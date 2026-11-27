@@ -1,10 +1,12 @@
-# Builds the Windows program (Zahi School .exe installer + portable .exe).
-# GitHub > Actions > "Desktop app" > Run workflow. Download from the run's "Artifacts".
+# Builds the Windows program (Zahi School installer + portable .exe) and publishes it as the
+# single "latest" release, replacing the previous one, so only the newest version is kept.
 name: Desktop app
 on:
   workflow_dispatch:
   push:
     paths: ['desktop/**', '.github/workflows/desktop.yml']
+permissions:
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -17,8 +19,12 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx electron-builder --win nsis portable --x64 --publish never
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ZahiSchool-Windows
-          path: |
-            desktop/dist/*.exe
+      - name: Publish as the only download (latest)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd desktop/dist
+          7z a ZahiSchool-Windows.zip ZahiSchool-Setup-*.exe ZahiSchool-portable.exe
+          gh release delete latest -y --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create latest ZahiSchool-Windows.zip -R "$GITHUB_REPOSITORY" -t "Zahi School for Windows (latest)" -n "Newest Zahi School Windows program. Older versions are removed automatically."

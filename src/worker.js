@@ -439,6 +439,38 @@ on('GET', '/api/backup', FIN, async ({ db, user }) => {
   return json({ app: 'Zahi School', version: 1, exported_at: new Date().toISOString(), school, tables });
 });
 
+// --- restore from a backup file (admin only, own school only). The app sends it in parts:
+// start (removes the school's current data), then rows table by table. Settings and logins are kept.
+const RESTORE_ORDER = ['classes', 'students', 'tests', 'marks', 'attendance', 'homework', 'fees', 'announcements', 'timetable', 'expenses', 'staff_att', 'leaves', 'messages', 'incomes'];
+const colCache = {};
+async function cols(db, t) {
+  if (!colCache[t]) colCache[t] = (await db.prepare(`PRAGMA table_info(${t})`).all()).results.map(c => c.name);
+  return colCache[t];
+}
+on('POST', '/api/restore/start', ADMIN, async ({ db, user, body }) => {
+  if (+body.school_id !== user.school_id) return fail('یہ بیک اپ کسی اور اسکول کا ہے — اپنے اسکول کی فائل چنیں');
+  const sid = user.school_id;
+  await db.batch([db.prepare('DELETE FROM marks WHERE test_id IN (SELECT id FROM tests WHERE school_id = ?)').bind(sid),
+    db.prepare('DELETE FROM ann_seen WHERE ann_id IN (SELECT id FROM announcements WHERE school_id = ?)').bind(sid),
+    ...RESTORE_ORDER.filter(t => t !== 'marks').map(t => db.prepare(`DELETE FROM ${t} WHERE school_id = ?`).bind(sid))]);
+  return json({ ok: true });
+});
+on('POST', '/api/restore/rows', ADMIN, async ({ db, user, body }) => {
+  const t = body.table, rows = Array.isArray(body.rows) ? body.rows.slice(0, 200) : [];
+  if (!RESTORE_ORDER.includes(t)) return fail('غلط فائل');
+  if (!rows.length) return json({ ok: true, n: 0 });
+  const have = await cols(db, t), use = have.filter(c => c in rows[0] || c === 'school_id');
+  const per = Math.max(1, Math.floor(90 / use.length)), st = [];
+  const val = (r, c) => c === 'school_id' ? user.school_id : (r[c] === undefined || (typeof r[c] === 'object' && r[c] !== null) ? null : r[c]);
+  for (let i = 0; i < rows.length; i += per) {
+    const part = rows.slice(i, i + per), ph = part.map(() => '(' + use.map(() => '?').join(',') + ')').join(','), b = part.flatMap(r => use.map(c => val(r, c)));
+    if (t === 'marks') st.push(db.prepare(`INSERT OR IGNORE INTO marks (${use.join(',')}) SELECT * FROM (VALUES ${ph}) WHERE column${use.indexOf('test_id') + 1} IN (SELECT id FROM tests WHERE school_id = ?)`).bind(...b, user.school_id));
+    else st.push(db.prepare(`INSERT OR IGNORE INTO ${t} (${use.join(',')}) VALUES ${ph}`).bind(...b));
+  }
+  await db.batch(st);
+  return json({ ok: true, n: rows.length });
+});
+
 // --- announcements ---
 on('GET', '/api/announcements', STAFF, async ({ db, user }) => {
   const { results } = await db.prepare(`SELECT a.*, c.name class_name,
