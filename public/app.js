@@ -1,4 +1,4 @@
-const APP_VERSION = '4.0';
+const APP_VERSION = '5.0';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -87,6 +87,7 @@ const MENU = {
   parent: ['pHome', 'pHw', 'pResult', 'pFee', 'pTT', 'pLeave', 'pMsg', 'password'],
   super: ['superHome', 'password'],
 };
+const SEC = { dash: 'مین', accHome: 'مین', att: 'تعلیم', fees: 'مالیات', reports: 'رابطہ اور رپورٹس', teachers: 'انتظام', password: 'اکاؤنٹ' };
 const BOTTOM = { admin: ['dash', 'students', 'fees', 'inbox', 'menu'], teacher: ['att', 'hw', 'marks', 'inbox', 'menu'], accountant: ['accHome', 'fees', 'accounts', 'exp', 'menu'], parent: ['pHome', 'pHw', 'pResult', 'pFee', 'menu'], super: ['superHome', 'password'] };
 const HOME = { admin: 'dash', teacher: 'att', accountant: 'accHome', parent: 'pHome', super: 'superHome' };
 const ROLE_NAME = { admin: 'انتظامیہ', teacher: 'ٹیچر', parent: 'والدین', accountant: 'اکاؤنٹنٹ', super: 'زاہی ایپس' };
@@ -292,7 +293,7 @@ function navR() {
   n.hidden = false;
   n.innerHTML = BOTTOM[role()].map(k => `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0].split(' ')[0]}${b(k)}</button>`).join('');
   side.innerHTML = `<div class="brand">${logoImg(44) || `<div class="logo">${esc(school().trim()[0] || 'ز')}</div>`}<div><b>${esc(school())}</b><span>${esc(me.user.name)} · ${ROLE_NAME[role()]}</span></div></div>`
-    + MENU[role()].map(k => `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0]}${b(k)}</button>`).join('')
+    + MENU[role()].map(k => (SEC[k] ? `<div class="sec">${SEC[k]}</div>` : '') + `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0]}${b(k)}</button>`).join('')
     + `<button data-act="logout">${icon('out')}لاگ آؤٹ</button><div class="ver">Zahi School · ورژن ${APP_VERSION}</div>`;
   h.hidden = false; h.innerHTML = icon('out'); h.setAttribute('aria-label', 'لاگ آؤٹ'); h.dataset.act = 'logout';
   const sb = $('#sBtn'); if (sb) { sb.hidden = !['admin', 'accountant'].includes(role()); if (!sb.innerHTML) sb.innerHTML = icon('search'); }

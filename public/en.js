@@ -557,5 +557,11 @@ window.ZS_EN = {
 "اور": "and",
 "تک": "to",
 "ڈیش": "Home",
-"سب": "All"
+"سب": "All",
+"مین": "Main",
+"تعلیم": "Academics",
+"مالیات": "Finance",
+"رابطہ اور رپورٹس": "Reports & communication",
+"انتظام": "Administration",
+"اکاؤنٹ": "Account"
 };
