@@ -38,7 +38,7 @@ let current = null;
 let win;
 // Some internet lines cut connections by looking at the site name (school.zahi.pk) in the request.
 // Like Chrome, use encrypted DNS + Encrypted Client Hello so the site name is hidden from the line.
-app.commandLine.appendSwitch('enable-features', 'EncryptedClientHello,UseDnsHttpsSvcb');
+
 let failCount = 0;
 
 // Connection test (Help menu / tapping the orange "offline" bar): shows exactly what fails, e.g.
@@ -124,7 +124,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(async () => {
-    try { app.configureHostResolver({ secureDnsMode: 'secure', secureDnsServers: ['https://cloudflare-dns.com/dns-query', 'https://dns.google/dns-query'], enableBuiltInResolver: true }); } catch {}
+    // Use the normal DNS of the internet line (some lines block 1.1.1.1 / encrypted DNS, which made the window hang).
     try { await session.defaultSession.clearCache(); } catch {}
     // new program version: drop the old saved copy of the app so the newest one always loads
     const c = loadCfg();
