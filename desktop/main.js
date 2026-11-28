@@ -1,6 +1,6 @@
 // Zahi School desktop: opens the online system in its own window (no browser bar).
 // Same data as the mobile app and website. Printing (receipts, challans, result cards) uses Windows printers.
-const { app, BrowserWindow, Menu, shell, dialog, ipcMain, session } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain, session, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -15,6 +15,21 @@ let win;
 // Some Pakistani mobile/broadband lines drop QUIC (HTTP/3) traffic; plain HTTPS is steadier.
 app.commandLine.appendSwitch('disable-quic');
 let failCount = 0;
+
+// Connection test (Help menu / tapping the orange "offline" bar): shows exactly what fails, e.g.
+// ERR_NAME_NOT_RESOLVED (DNS), ERR_CERT_... (antivirus/clock), ERR_CONNECTION_RESET (blocked by a firewall/ISP).
+async function netTest() {
+  const urls = ['https://school.zahi.pk/version.json', 'https://www.google.com/generate_204', 'https://www.cloudflare.com/cdn-cgi/trace'];
+  const out = [`Zahi School ${app.getVersion()} · ${new Date().toLocaleString()} · online=${net.isOnline()}`];
+  for (const u of urls) {
+    const t = Date.now();
+    try { const r = await Promise.race([net.fetch(u + (u.includes('?') ? '&' : '?') + 't=' + t, { cache: 'no-store' }), new Promise((_, j) => setTimeout(() => j(new Error('timeout 10s')), 10000))]); out.push(`OK ${r.status} ${Date.now() - t}ms  ${u}`); }
+    catch (e) { out.push(`FAIL ${e.message}  ${u}`); }
+  }
+  try { const p = await session.defaultSession.resolveProxy('https://school.zahi.pk'); out.push('proxy: ' + p); } catch {}
+  return out.join('\n');
+}
+ipcMain.handle('net-test', () => netTest());
 
 // Daily backups: Documents\Zahi School Backup\<school>-YYYY-MM-DD.json, last 30 days kept per school.
 const backupDir = () => path.join(app.getPath('documents'), 'Zahi School Backup');
@@ -65,7 +80,7 @@ function menu() {
       { label: 'Exit', role: 'quit' },
     ] },
     { label: 'View', submenu: [{ role: 'zoomIn', accelerator: 'Ctrl+=' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }] },
-    { label: 'Help', submenu: [{ label: 'About', click: () => dialog.showMessageBox(win, { title: 'Zahi School', message: 'Zahi School ' + app.getVersion(), detail: 'Zahi Apps — school management.\n' + homeUrl() }) }] },
+    { label: 'Help', submenu: [{ label: 'Internet check', click: async () => dialog.showMessageBox(win, { title: 'Internet check', message: 'Internet check', detail: await netTest() }) },{ label: 'About', click: () => dialog.showMessageBox(win, { title: 'Zahi School', message: 'Zahi School ' + app.getVersion(), detail: 'Zahi Apps — school management.\n' + homeUrl() }) }] },
   ]));
 }
 

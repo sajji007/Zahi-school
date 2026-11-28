@@ -1,4 +1,4 @@
-const APP_VERSION = '5.3';
+const APP_VERSION = '5.4';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -197,7 +197,7 @@ function cacheClear() { try { Object.keys(localStorage).filter(k => k.startsWith
 function offBar() {
   if (!OFF) return;
   let b = document.getElementById('offBar');
-  if (!b) { b = document.createElement('div'); b.id = 'offBar'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99;padding:6px 12px;text-align:center;font-size:14px;color:#fff;cursor:pointer'; b.onclick = () => syncNow(true); document.body.appendChild(b); }
+  if (!b) { b = document.createElement('div'); b.id = 'offBar'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99;padding:6px 12px;text-align:center;font-size:14px;color:#fff;cursor:pointer'; b.onclick = () => offline ? netDiag() : syncNow(true); document.body.appendChild(b); }
   const n = qGet().length, probs = ls.get('zqp', []).length;
   b.hidden = !offline && !n && !probs;
   b.style.background = offline ? '#B45309' : probs && !n ? '#B91C1C' : '#1D4ED8';
@@ -205,13 +205,27 @@ function offBar() {
     : n ? `${n} آف لائن اندراج آن لائن بھیجے جا رہے ہیں…` : `${probs} آف لائن اندراج آن لائن نہیں جا سکے — دیکھنے کے لیے دبائیں`;
 }
 // Is the server really unreachable? Ask the browser first, then try a tiny file (two quick tries).
+let lastNetErr = '';
 async function reachable() {
-  if (navigator.onLine === false) return false;
   for (let i = 0; i < 2; i++) {
-    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000); const r = await fetch('/version.json?ping=' + Date.now(), { cache: 'no-store', signal: ac.signal }); clearTimeout(t); if (r.ok) return true; } catch (e) {}
+    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000); const r = await fetch('/version.json?ping=' + Date.now(), { cache: 'no-store', signal: ac.signal }); clearTimeout(t); if (r.ok) return true; lastNetErr = 'HTTP ' + r.status; } catch (e) { lastNetErr = String(e && e.message || e); }
     await new Promise(r => setTimeout(r, 800));
   }
   return false;
+}
+async function netDiag() {
+  toast('انٹرنیٹ چیک ہو رہا ہے…');
+  const ok = await reachable();
+  let d = ok ? 'سرور سے رابطہ ٹھیک ہے' : 'سرور تک رابطہ نہیں ہو رہا: ' + lastNetErr;
+  if (window.zahiDesktop && window.zahiDesktop.netTest) { try { d += '\n' + await window.zahiDesktop.netTest(); } catch (e) {} }
+  if (ok) { setOffline(false); syncNow(); if (me) render(); }
+  alertBox('انٹرنیٹ چیک', d);
+}
+function alertBox(t, body) {
+  let m = document.getElementById('diagBox');
+  if (!m) { m = document.createElement('div'); m.id = 'diagBox'; m.className = 'modal'; document.body.appendChild(m); }
+  m.innerHTML = `<div class="card" style="gap:10px;max-width:460px"><b style="font-size:16px">${esc(t)}</b><pre style="white-space:pre-wrap;direction:ltr;text-align:left;font:12px/1.5 monospace;margin:0">${esc(body)}</pre><span class="note">اس کا اسکرین شاٹ زاہی ایپس کو بھیج دیں</span><button class="btn sm" onclick="this.closest('.modal').hidden=true">ٹھیک ہے</button></div>`;
+  m.hidden = false;
 }
 function setOffline(v) { if (offline !== v) { offline = v; offBar(); } }
 function patchLocal(path, b) {
@@ -240,7 +254,6 @@ async function syncNow(show) {
 }
 if (OFF) {
   window.addEventListener('online', async () => { if (await reachable()) { setOffline(false); syncNow(); if (me) render(); } });
-  window.addEventListener('offline', () => setOffline(true));
   setInterval(async () => {
     if (!token) return;
     if (qGet().length) return syncNow();

@@ -4,5 +4,6 @@ if (/^https:\/\/([a-z0-9-]+\.)?zahi\.pk$/i.test(location.origin)) {
   contextBridge.exposeInMainWorld('zahiDesktop', {
     saveBackup: (name, text) => ipcRenderer.invoke('save-backup', String(name), String(text)),
     onBackupNow: cb => ipcRenderer.on('backup-now', () => cb()),
+    netTest: () => ipcRenderer.invoke('net-test'),
   });
 }
