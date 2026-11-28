@@ -2,8 +2,8 @@ name = "zahi-school"
 main = "src/worker.js"
 compatibility_date = "2024-11-01"
 
-# Sirf zahi.pk ke links chalenge; workers.dev wale links band.
-workers_dev = false
+# zahi.pk links asal hain. workers.dev sirf program ka chhupa hua mutabadil rasta hai (jab line zahi.pk rok de).
+workers_dev = true
 preview_urls = false
 
 routes = [
