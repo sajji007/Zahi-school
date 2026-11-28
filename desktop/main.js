@@ -39,6 +39,8 @@ let win;
 // Some internet lines cut connections by looking at the site name (school.zahi.pk) in the request.
 // Like Chrome, use encrypted DNS + Encrypted Client Hello so the site name is hidden from the line.
 
+// Mobile networks in Pakistan often break HTTP/3 (QUIC); plain HTTPS over TCP works (checked with curl).
+app.commandLine.appendSwitch('disable-quic');
 let failCount = 0;
 
 // Connection test (Help menu / tapping the orange "offline" bar): shows exactly what fails, e.g.
