@@ -607,5 +607,10 @@ window.ZS_EN = {
 "ٹھیک ہے": "OK",
 "ایپ انسٹال ہو گئی — ہوم اسکرین پر Zahi School کا آئیکن دیکھیں": "App installed — see the Zahi School icon on your home screen",
 "اس کام کی اجازت نہیں — ایڈمن سے رابطہ کریں": "Not allowed — contact the admin",
-"پرانا اندراج صرف ایڈمن بدل سکتا ہے": "Only the admin can change an old entry"
+"پرانا اندراج صرف ایڈمن بدل سکتا ہے": "Only the admin can change an old entry",
+"سیٹنگز — نام، لوگو، موبائل، لنک": "Settings — name, logo, mobile, link",
+"اسکول کا لنک (صرف انگریزی، خالی = school.zahi.pk)": "School link (English only, empty = school.zahi.pk)",
+"پرنسپل / ایڈمن کا پاس ورڈ": "Principal / admin password",
+"اسکول کی سیٹنگز محفوظ": "School settings saved",
+"نیا پاس ورڈ (خالی چھوڑیں تو خود بن جائے گا)": "New password (leave empty to auto-create)"
 };

@@ -1,4 +1,4 @@
-const APP_VERSION = '5.1';
+const APP_VERSION = '5.2';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -181,6 +181,8 @@ async function fetchRetry(path, opt, tries = 3, wait = 25000) {
 // attendance, expenses, income, marks, homework, announcements and salaries are saved in a queue,
 // then sent to the online system by themselves as soon as the internet is back.
 const DESK = !!window.zahiDesktop;
+// Offline mode: the Windows program, and the app when installed on a laptop/phone (home-screen icon).
+const OFF = DESK || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let offline = false, syncing = null;
 const QUEUE_OK = [/^\/api\/fees\/(un)?pay$/, /^\/api\/attendance$/, /^\/api\/staff-att$/, /^\/api\/expenses$/, /^\/api\/incomes$/, /^\/api\/marks$/, /^\/api\/homework$/, /^\/api\/announcements$/, /^\/api\/salaries\/pay$/];
 const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -193,7 +195,7 @@ function cacheSet(path, d) {
 }
 function cacheClear() { try { Object.keys(localStorage).filter(k => k.startsWith('zc:')).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
 function offBar() {
-  if (!DESK) return;
+  if (!OFF) return;
   let b = document.getElementById('offBar');
   if (!b) { b = document.createElement('div'); b.id = 'offBar'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99;padding:6px 12px;text-align:center;font-size:14px;color:#fff;cursor:pointer'; b.onclick = () => syncNow(true); document.body.appendChild(b); }
   const n = qGet().length, probs = ls.get('zqp', []).length;
@@ -227,7 +229,7 @@ async function syncNow(show) {
   })().finally(() => { syncing = null; });
   return syncing;
 }
-if (DESK) {
+if (OFF) {
   window.addEventListener('online', () => syncNow());
   setInterval(async () => {
     if (!token) return;
@@ -237,11 +239,11 @@ if (DESK) {
 }
 
 async function api(method, path, body) {
-  if (DESK && token && method === 'GET' && qGet().length && !offline) await syncNow();
+  if (OFF && token && method === 'GET' && qGet().length && !offline) await syncNow();
   let r;
   try { r = await fetchRetry(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }, offline ? 1 : method === 'GET' || path === '/api/login' ? 3 : 2, offline ? 8000 : 25000); }
   catch (e) {
-    if (!DESK || !e.net) throw e;
+    if (!OFF || !e.net) throw e;
     setOffline(true);
     if (method === 'GET') {
       let c = ls.get('zc:' + path);
@@ -265,14 +267,14 @@ async function api(method, path, body) {
   let d = {}; try { d = await r.json(); } catch (e) {}
   if (r.status === 401 && path !== '/api/login') { setToken(null); me = null; go('login'); throw new Error(d.error || 'دوبارہ لاگ ان کریں'); }
   if (!r.ok) throw new Error(d.error || 'کچھ غلط ہو گیا');
-  if (DESK) { if (offline) { setOffline(false); if (qGet().length) syncNow(); } if (method === 'GET') cacheSet(path, d); }
+  if (OFF) { if (offline) { setOffline(false); if (qGet().length) syncNow(); } if (method === 'GET') cacheSet(path, d); }
   return d;
 }
 
 // Restore: first save today's data (desktop), then replace it with the chosen backup, part by part.
 async function restoreRun() {
   const b = P.rsData; if (!b) return;
-  if (offline || (DESK && qGet().length)) { toast('پہلے انٹرنیٹ آنے دیں'); return; }
+  if (offline || (OFF && qGet().length)) { toast('پہلے انٹرنیٹ آنے دیں'); return; }
   const prog = t => { P.rs = t; render(); };
   if (DESK) { prog('موجودہ ڈیٹا کا بیک اپ بن رہا ہے…'); await dailyBackup(true); }
   prog('واپس لایا جا رہا ہے… پروگرام بند نہ کریں');
@@ -293,7 +295,7 @@ async function restoreRun() {
 
 // Desktop: keep the main screens' data on the laptop, so they open even with no internet.
 async function warmCache() {
-  if (!DESK || !me || offline) return;
+  if (!OFF || !me || offline) return;
   const r = role(), m = me.months, t = today(), L = [];
   if (['admin', 'accountant'].includes(r)) L.push('/api/fees?month=' + m[0], '/api/fees?month=' + m[1], '/api/expenses?month=' + m[0], '/api/accounts/day', '/api/incomes?month=' + m[0], '/api/salaries?month=' + m[0]);
   if (r === 'admin') L.push('/api/dashboard', '/api/teachers', '/api/staff-att?date=' + t, '/api/announcements');
@@ -301,7 +303,7 @@ async function warmCache() {
   if (['admin', 'teacher'].includes(r)) for (const c of me.classes || []) L.push(`/api/attendance?class_id=${c.id}&date=${t}`);
   for (const p of L) { if (offline) break; try { await api('GET', p); } catch (e) {} }
 }
-if (DESK) setInterval(() => warmCache(), 1800000);
+if (OFF) setInterval(() => warmCache(), 1800000);
 
 // Desktop: save a backup of the whole school to the laptop once a day (and from the menu "Backup now").
 async function dailyBackup(force) {
@@ -775,14 +777,32 @@ async superHome() {
   <div class="two">${list.map(x => `<div class="card" style="gap:6px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px">${esc(x.name)}</b>${x.active ? '<span class="pill ok">چالو</span>' : '<span class="pill no">بند</span>'}</div>
    <span class="note">${x.students} طلبہ · ${x.staff} عملہ · ${x.parents} والدین · اس مہینے فیس ${rs(x.fees_month)}</span>
    <span class="note">ایڈمن: <span class="num">${esc(x.admin || '—')}</span> · آخری حاضری: ${x.last_att ? fmtD(x.last_att) : '—'}</span>
-   <span class="note num" dir="ltr">${x.slug ? esc(x.slug) + '.zahi.pk' : 'school.zahi.pk'}</span>
+   <a class="note num" dir="ltr" href="https://${x.slug ? esc(x.slug) : 'school'}.zahi.pk" target="_blank" rel="noopener" style="color:var(--acc2)">${x.slug ? esc(x.slug) + '.zahi.pk' : 'school.zahi.pk'}</a>
+   <button class="btn sm" data-act="superEdit" data-id="${x.id}">سیٹنگز — نام، لوگو، موبائل، لنک</button>
    <form class="slugf" data-id="${x.id}" style="display:flex;gap:6px;align-items:end"><label class="f" style="flex:1">اپنا لنک (انگریزی)<input name="slug" dir="ltr" class="num" value="${esc(x.slug || '')}" placeholder="مثلاً alfalah"></label><button class="chip" type="submit">محفوظ</button></form>
    <div class="grid2"><button class="chip" data-act="adminPass" data-id="${x.id}">ایڈمن کا نیا پاس ورڈ</button><button class="chip" data-act="toggleSchool" data-id="${x.id}" data-v="${x.active ? 0 : 1}">${armed === 'ts' + x.id ? 'یقین ہے؟' : x.active ? 'اسکول بند کریں' : 'اسکول کھولیں'}</button></div></div>`).join('')}</div>
   <form id="scf" class="card" style="gap:8px"><b style="font-size:15px">نیا اسکول بنائیں</b>
   <div class="grid2"><label class="f">اسکول کا نام<input name="school" required></label><label class="f">اپنا لنک (اختیاری)<input name="slug" dir="ltr" class="num" placeholder="alfalah"></label></div>
   <div class="grid3"><label class="f">پرنسپل کا نام<input name="name" required></label><label class="f">موبائل<input name="phone" inputmode="tel" required class="num"></label><label class="f">پاس ورڈ<input name="password" minlength="6" required></label></div>
   <button class="btn sm" type="submit">اسکول بنائیں</button></form>
-  <div class="card"><b style="font-size:14px">اسکول کا اپنا لنک کیسے چلتا ہے</b><span class="note">بغیر لنک کے ہر اسکول school.zahi.pk سے لاگ ان کرتا ہے۔ اپنا لنک (جیسے alfalah.zahi.pk) دینا ہو تو یہاں نام لکھیں۔ Cloudflare میں ایک بار "*.zahi.pk" Zahi School سے جڑ جائے تو ہر نیا لنک خود چل جائے گا؛ تب تک ہر نیا لنک Cloudflare میں ایک بار جوڑنا ہوگا۔</span></div>`;
+  <div class="card"><b style="font-size:14px">اسکول کا اپنا لنک کیسے چلتا ہے</b><span class="note">ہر اسکول school.zahi.pk سے لاگ ان کر سکتا ہے۔ اپنا لنک دینا ہو تو صرف انگریزی نام لکھیں (جیسے alfalah) — alfalah.zahi.pk فوراً چل جائے گا، اس پر صرف اسی اسکول کا لوگو اور لاگ ان ہوگا۔</span></div>`;
+},
+async superEdit() {
+  const x = P.sc || (P.sc = await GET('/api/super/schools/' + P.id));
+  head('اسکول کی سیٹنگز', x.name);
+  const logo = P.logo !== undefined ? P.logo : x.logo, col = P.scColor || x.color || COLORS[0];
+  return `${P.box ? `<div class="box">${P.box}</div>` : ''}<form id="sef" data-id="${x.id}" class="card" style="gap:10px">
+  <label class="f">اسکول کا نام<input name="name" required value="${esc(x.name)}"></label>
+  <label class="f">اسکول کا لنک (صرف انگریزی، خالی = school.zahi.pk)<input name="slug" dir="ltr" class="num" value="${esc(x.slug || '')}" placeholder="alfalah"></label>
+  <div class="grid2"><label class="f">اسکول کا فون<input name="phone" class="num" value="${esc(x.phone || '')}"></label><label class="f">پتہ<input name="address" value="${esc(x.address || '')}"></label></div>
+  <label class="f">والدین کو واٹس ایپ میسج کی زبان<select name="msg_lang"><option value="ur"${x.msg_lang !== 'en' ? ' selected' : ''}>اردو</option><option value="en"${x.msg_lang === 'en' ? ' selected' : ''}>English</option></select></label>
+  <div class="f note">اسکول کا لوگو</div>
+  <div style="display:flex;gap:12px;align-items:center">${logo ? `<img src="${esc(logo)}" alt="لوگو" style="width:72px;height:72px;object-fit:contain;border-radius:50%;background:#fff;border:1px solid var(--line)">` : '<span class="note">ابھی کوئی لوگو نہیں</span>'}
+  <label class="btn o sm" style="width:auto;cursor:pointer">لوگو چنیں<input type="file" id="logoIn" accept="image/*" hidden></label>${logo ? '<button type="button" class="chip" data-act="rmLogo">ہٹائیں</button>' : ''}</div>
+  <div class="f note">اسکول کا رنگ</div><div class="chips">${COLORS.map(c => `<button type="button" class="sw${c === col ? ' on' : ''}" style="background:${c}" data-act="scColor" data-v="${c}" aria-label="رنگ ${c}"></button>`).join('')}</div>
+  <button class="btn" type="submit">محفوظ کریں</button></form>
+  <form id="sapf" data-id="${x.id}" class="card" style="gap:8px"><b style="font-size:14px">پرنسپل / ایڈمن کا پاس ورڈ</b><label class="f">نیا پاس ورڈ (خالی چھوڑیں تو خود بن جائے گا)<input name="password" minlength="6"></label><button class="btn o sm" type="submit">پاس ورڈ بدلیں</button></form>
+  <button class="btn o sm" data-go="superHome">واپس</button>`;
 },
 async accHome() {
   head(`السلام علیکم، ${me.user.name}`, longDate());
@@ -945,7 +965,7 @@ async function busy(b, fn) {
   try { await fn(); } catch (e) { toast(e.message); } finally { if (b) b.classList.remove('spin'); }
 }
 function collectTT() { const rows = P.rows.filter(r => r.day == curDay()).sort((a, b) => a.period - b.period); document.querySelectorAll('[data-tt]').forEach(i => { const r = rows[+i.dataset.tt]; if (r) r[i.dataset.k] = i.value; }); }
-async function logout() { if (DESK && qGet().length) { toast('پہلے انٹرنیٹ آنے دیں تاکہ آف لائن اندراج آن لائن ہو جائیں، پھر لاگ آؤٹ کریں'); syncNow(); return; } cacheClear(); try { await POST('/api/logout'); } catch (e) {} setToken(null); me = null; S = {}; badges = {}; applyColor(); go('login'); }
+async function logout() { if (OFF && qGet().length) { toast('پہلے انٹرنیٹ آنے دیں تاکہ آف لائن اندراج آن لائن ہو جائیں، پھر لاگ آؤٹ کریں'); syncNow(); return; } cacheClear(); try { await POST('/api/logout'); } catch (e) {} setToken(null); me = null; S = {}; badges = {}; applyColor(); go('login'); }
 
 document.addEventListener('zlang', () => { render(); offBar(); });
 document.addEventListener('click', e => {
@@ -1018,6 +1038,8 @@ document.addEventListener('click', e => {
       case 'unpaySal': await DEL('/api/expenses/' + id); toast('تنخواہ کی ادائیگی واپس'); render(); break;
       case 'year': P.y = v; render(); break;
       case 'toggleSchool': if (twoTap('ts' + id)) { await POST('/api/super/schools/' + id, { active: v === '1' }); armed = ''; toast(v === '1' ? 'اسکول کھول دیا' : 'اسکول بند کر دیا'); render(); } break;
+      case 'superEdit': go('superEdit', { id: +id }); break;
+      case 'scColor': P.scColor = v; document.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x.dataset.v === v)); break;
       case 'adminPass': { const r = await POST(`/api/super/schools/${id}/admin-password`); P.box = `ایڈمن ${r.phone} کا نیا پاس ورڈ: <span class="pin">${esc(r.password)}</span>`; render(); break; }
       case 'openCert': go('cert', { kind: v }); break;
       case 'certKind': P.kind = v; render(); break;
@@ -1053,9 +1075,15 @@ document.addEventListener('submit', e => {
     switch (f.id) {
       case 'ssf': await POST('/api/setup-super', v); toast('سپر ایڈمن بن گیا — اب لاگ ان کریں'); go('login'); break;
       case 'scf': await POST('/api/super/schools', v); toast('نیا اسکول بن گیا'); P.box = `اسکول بن گیا۔ ایڈمن لاگ ان: ${esc(v.phone)} / ${esc(v.password)}${v.slug ? ` · لنک: ${esc(v.slug)}.zahi.pk (Cloudflare میں جوڑنا ہوگا)` : ' · لنک: school.zahi.pk'}`; render(); break;
+      case 'sef': {
+        await POST('/api/super/schools/' + f.dataset.id, { name: v.name, phone: v.phone, address: v.address, msg_lang: v.msg_lang, color: P.scColor || P.sc.color, ...(P.logo !== undefined ? { logo: P.logo } : {}) });
+        await POST('/api/super/schools/' + f.dataset.id, { slug: v.slug || '' });
+        toast('اسکول کی سیٹنگز محفوظ'); go('superHome'); break;
+      }
+      case 'sapf': { const r = await POST(`/api/super/schools/${f.dataset.id}/admin-password`, { password: v.password }); P.box = `ایڈمن ${esc(r.phone)} کا نیا پاس ورڈ: <span class="pin">${esc(r.password)}</span>`; render(); break; }
       case 'slugf': await POST('/api/super/schools/' + f.dataset.id, { slug: v.slug }); toast('لنک محفوظ'); render(); break;
       case 'incf': await POST('/api/incomes', { ...v, id: f.dataset.id ? +f.dataset.id : undefined }); toast(f.dataset.id ? 'محفوظ ہو گیا' : 'آمدنی درج ہو گئی'); P.ie = null; render(); break;
-      case 'lf': { const r = await POST('/api/login', v); setToken(r.token); if (DESK) cacheClear(); await loadMe(); dailyBackup(); warmCache(); S = {}; go(HOME[role()]); refreshBadges(); break; }
+      case 'lf': { const r = await POST('/api/login', v); setToken(r.token); if (OFF) cacheClear(); await loadMe(); dailyBackup(); warmCache(); S = {}; go(HOME[role()]); refreshBadges(); break; }
       case 'suf': await POST('/api/setup', v); toast('اسکول بن گیا — اب لاگ ان کریں'); go('login'); break;
       case 'stf': { const r = await POST('/api/students', { ...v, id: P.id ? +P.id : undefined, class_id: +v.class_id }); toast('محفوظ ہو گیا'); setCls(v.class_id); go('stuView', { id: r.id, pin: r.pin, sib: r.sibling }); break; }
       case 'cmf': await POST(`/api/students/${P.id}/comment`, v); toast('تبصرہ محفوظ'); break;
@@ -1114,7 +1142,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').the
 (async () => {
   try { brand = await GET('/api/brand'); applyColor(); } catch (e) {}
   if (token) { try { await loadMe(); view = HOME[role()]; refreshBadges(); dailyBackup(); warmCache(); } catch (e) { if (!e.net) { setToken(null); me = null; } } }
-  if (DESK) { offBar(); if (qGet().length) syncNow(); }
+  if (OFF) { offBar(); if (qGet().length) syncNow(); }
   render();
 })();
 }

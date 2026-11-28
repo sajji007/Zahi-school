@@ -72,6 +72,17 @@ async function hostSchool(db, url) {
   if (SHARED_HOSTS.has(sub) || !url.hostname.includes('.')) return null;
   return db.prepare('SELECT id, name, color, logo FROM schools WHERE slug = ?').bind(sub).first();
 }
+// *.zahi.pk is routed to this worker so a new school's link works as soon as the super admin types it.
+// Any other subdomain (www, the products site, future work) is passed through untouched.
+const slugCache = new Map();
+async function isSchoolSlug(db, sub) {
+  const c = slugCache.get(sub);
+  if (c && c.t > Date.now() - 60000) return c.v;
+  let v = false;
+  try { v = !!(await db.prepare('SELECT id FROM schools WHERE slug = ?').bind(sub).first()); } catch (e) { v = sub === 'apex'; }
+  slugCache.set(sub, { v, t: Date.now() });
+  return v;
+}
 let schemaReady = false;
 async function ensureSchema(db) {
   if (schemaReady) return;
@@ -738,7 +749,23 @@ on('POST', '/api/super/schools', SUPER, async ({ db, body }) => {
   await newUser(db, s.meta.last_row_id, 'admin', name, phone, String(password));
   return json({ id: s.meta.last_row_id });
 });
+on('GET', '/api/super/schools/:id', SUPER, async ({ db, p }) => {
+  const sc = await db.prepare('SELECT id, name, slug, color, phone, address, logo, msg_lang, active FROM schools WHERE id = ?').bind(p.id).first();
+  return sc ? json(sc) : fail('نہیں ملا', 404);
+});
 on('POST', '/api/super/schools/:id', SUPER, async ({ db, p, body }) => {
+  // full school settings from the super admin: name, phone, address, colour, message language, logo
+  if (body.name !== undefined) {
+    if (!String(body.name).trim()) return fail('نام لکھیں');
+    const color = /^#[0-9a-fA-F]{6}$/.test(body.color || '') ? body.color : null;
+    await db.prepare('UPDATE schools SET name = ?, phone = ?, address = ?, color = COALESCE(?, color), msg_lang = ? WHERE id = ?')
+      .bind(String(body.name).trim(), body.phone || '', body.address || '', color, body.msg_lang === 'en' ? 'en' : 'ur', p.id).run();
+  }
+  if (body.logo !== undefined) {
+    const logo = String(body.logo || '');
+    if (logo && (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 300000)) return fail('لوگو کی تصویر درست نہیں یا بہت بڑی ہے');
+    await db.prepare('UPDATE schools SET logo = ? WHERE id = ?').bind(logo || null, p.id).run();
+  }
   if (body.active !== undefined) {
     await db.prepare('UPDATE schools SET active = ? WHERE id = ?').bind(body.active ? 1 : 0, p.id).run();
     if (!body.active) await db.prepare('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE school_id = ?)').bind(p.id).run();
@@ -750,10 +777,11 @@ on('POST', '/api/super/schools/:id', SUPER, async ({ db, p, body }) => {
   }
   return json({ ok: true });
 });
-on('POST', '/api/super/schools/:id/admin-password', SUPER, async ({ db, p }) => {
+on('POST', '/api/super/schools/:id/admin-password', SUPER, async ({ db, p, body }) => {
   const a = await db.prepare("SELECT id, phone FROM users WHERE school_id = ? AND role = 'admin' AND active = 1 ORDER BY id LIMIT 1").bind(p.id).first();
   if (!a) return fail('اس اسکول کا ایڈمن نہیں ملا', 404);
-  const pass = randPin() + randPin(), salt = randHex(16);
+  if (body.password && String(body.password).length < 6) return fail('پاس ورڈ کم از کم 6 حروف');
+  const pass = body.password ? String(body.password) : randPin() + randPin(), salt = randHex(16);
   await db.prepare('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?').bind(await hashPass(pass, salt), salt, a.id).run();
   await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(a.id).run();
   return json({ phone: a.phone, password: pass });
@@ -875,6 +903,8 @@ on('GET', '/api/parent', ['parent'], async ({ db, user }) => {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    const sub = url.hostname.split('.')[0].toLowerCase();
+    if (url.hostname.endsWith('.zahi.pk') && !SHARED_HOSTS.has(sub) && !(await isSchoolSlug(env.DB, sub))) return fetch(req);
     if (url.pathname === '/.well-known/assetlinks.json') return new Response(ASSETLINKS, { headers: { 'content-type': 'application/json' } });
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     const db = env.DB;

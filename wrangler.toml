@@ -8,7 +8,9 @@ preview_urls = false
 
 routes = [
   { pattern = "school.zahi.pk", custom_domain = true },
-  { pattern = "apex.zahi.pk", custom_domain = true }
+  { pattern = "apex.zahi.pk", custom_domain = true },
+  # Har naye school ka link (jaise alhuda.zahi.pk) khud chale. Baqi subdomains (www waghera) seedhe apni site par jate hain.
+  { pattern = "*.zahi.pk/*", zone_name = "zahi.pk" }
 ]
 
 [assets]
