@@ -12,14 +12,15 @@ const homeUrl = () => loadCfg().url || DEFAULT_URL;
 const ALLOWED = /^https:\/\/([a-z0-9-]+\.)?zahi\.pk(\/|$)/i;
 
 let win;
-// Some Pakistani mobile/broadband lines drop QUIC (HTTP/3) traffic; plain HTTPS is steadier.
-app.commandLine.appendSwitch('disable-quic');
+// Some internet lines cut connections by looking at the site name (school.zahi.pk) in the request.
+// Like Chrome, use encrypted DNS + Encrypted Client Hello so the site name is hidden from the line.
+app.commandLine.appendSwitch('enable-features', 'EncryptedClientHello,UseDnsHttpsSvcb');
 let failCount = 0;
 
 // Connection test (Help menu / tapping the orange "offline" bar): shows exactly what fails, e.g.
 // ERR_NAME_NOT_RESOLVED (DNS), ERR_CERT_... (antivirus/clock), ERR_CONNECTION_RESET (blocked by a firewall/ISP).
 async function netTest() {
-  const urls = ['https://school.zahi.pk/version.json', 'https://www.google.com/generate_204', 'https://www.cloudflare.com/cdn-cgi/trace'];
+  const urls = ['https://school.zahi.pk/version.json', 'https://apex.zahi.pk/version.json', 'https://zahi.pk/', 'https://www.google.com/generate_204', 'https://www.cloudflare.com/cdn-cgi/trace'];
   const out = [`Zahi School ${app.getVersion()} · ${new Date().toLocaleString()} · online=${net.isOnline()}`];
   for (const u of urls) {
     const t = Date.now();
@@ -87,6 +88,13 @@ function menu() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  app.whenReady().then(async () => { try { await session.defaultSession.clearCache(); } catch {} menu(); open(); });
+  app.whenReady().then(async () => {
+    try { app.configureHostResolver({ secureDnsMode: 'secure', secureDnsServers: ['https://cloudflare-dns.com/dns-query', 'https://dns.google/dns-query'], enableBuiltInResolver: true }); } catch {}
+    try { await session.defaultSession.clearCache(); } catch {}
+    // new program version: drop the old saved copy of the app so the newest one always loads
+    const c = loadCfg();
+    if (c.appVer !== app.getVersion()) { try { await session.defaultSession.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }); } catch {} saveCfg({ ...c, appVer: app.getVersion() }); }
+    menu(); open();
+  });
   app.on('window-all-closed', () => app.quit());
 }
