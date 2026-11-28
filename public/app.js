@@ -1,4 +1,4 @@
-const APP_VERSION = '5.0';
+const APP_VERSION = '5.1';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -74,7 +74,7 @@ const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path 
 const MOD = {
   dash: ['ڈیش بورڈ', 'home'], students: ['طلبہ', 'users'], att: ['حاضری', 'check'], staffAtt: ['اساتذہ کی حاضری', 'idcard'],
   fees: ['فیس', 'cash'], marks: ['امتحان کے نمبر', 'award'], hw: ['ہوم ورک', 'book'], tt: ['ٹائم ٹیبل', 'clock'],
-  exp: ['اخراجات', 'wallet'], inbox: ['درخواستیں', 'inbox'], ann: ['اعلانات', 'mega'], teachers: ['اساتذہ', 'teacher'],
+  exp: ['اخراجات', 'wallet'], inbox: ['درخواستیں', 'inbox'], ann: ['اعلانات', 'mega'], teachers: ['صارفین اور اجازتیں', 'teacher'],
   classes: ['کلاسیں', 'layers'], settings: ['سیٹنگز', 'gear'], password: ['پاس ورڈ', 'key'], menu: ['مینو', 'grid'],
   pHome: ['ہوم', 'home'], pHw: ['ہوم ورک', 'book'], pResult: ['رزلٹ', 'award'], pFee: ['فیس', 'cash'], pTT: ['ٹائم ٹیبل', 'clock'],
   pLeave: ['چھٹی کی درخواست', 'cal'], pMsg: ['اسکول کو پیغام', 'msg'],
@@ -88,6 +88,8 @@ const MENU = {
   super: ['superHome', 'password'],
 };
 const SEC = { dash: 'مین', accHome: 'مین', att: 'تعلیم', fees: 'مالیات', reports: 'رابطہ اور رپورٹس', teachers: 'انتظام', password: 'اکاؤنٹ' };
+const PERM_KEYS = ['dash', 'students', 'att', 'staffAtt', 'fees', 'accounts', 'exp', 'marks', 'hw', 'tt', 'reports', 'inbox', 'ann', 'classes'];
+const DEF_PERMS = { teacher: ['att', 'hw', 'marks', 'tt', 'reports', 'inbox', 'ann'], accountant: ['fees', 'accounts', 'exp', 'students'] };
 const BOTTOM = { admin: ['dash', 'students', 'fees', 'inbox', 'menu'], teacher: ['att', 'hw', 'marks', 'inbox', 'menu'], accountant: ['accHome', 'fees', 'accounts', 'exp', 'menu'], parent: ['pHome', 'pHw', 'pResult', 'pFee', 'menu'], super: ['superHome', 'password'] };
 const HOME = { admin: 'dash', teacher: 'att', accountant: 'accHome', parent: 'pHome', super: 'superHome' };
 const ROLE_NAME = { admin: 'انتظامیہ', teacher: 'ٹیچر', parent: 'والدین', accountant: 'اکاؤنٹنٹ', super: 'زاہی ایپس' };
@@ -111,6 +113,39 @@ const wa = (p, t) => `https://wa.me/${phone92(p)}?text=${encodeURIComponent(t)}`
 const waBtn = (p, t, label = 'واٹس ایپ') => `<a class="wa" href="${esc(wa(p, t))}" target="_blank" rel="noopener">${label}</a>`;
 const school = () => me?.school?.name || '';
 const sig = () => `\n— ${school()}`;
+// ---- WhatsApp messages: whole message in the school's chosen language (Urdu or English) ----
+const msgLang = () => me?.school?.msg_lang === 'en' ? 'en' : 'ur';
+const enMonth = m => new Date(m + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+const MSG = {
+  absentDays: { ur: v => `السلام علیکم ${v.father} صاحب،\n${v.name} پچھلے ${v.days} دن سے اسکول نہیں آ رہا/رہی۔ خیریت ہے؟ مہربانی فرما کر اسکول سے رابطہ کریں۔`,
+    en: v => `Assalam-o-Alaikum ${v.father},\n${v.name} has not come to school for the last ${v.days} days. We hope all is well. Please contact the school.` },
+  dueMonths: { ur: v => `السلام علیکم ${v.father} صاحب،\n${v.name} کی ${v.months} مہینوں کی فیس باقی ہے۔ مہربانی فرما کر جلد جمع کروا دیں۔`,
+    en: v => `Assalam-o-Alaikum ${v.father},\n${v.name}'s fee for ${v.months} months is due. Kindly pay it soon.` },
+  birthday: { ur: v => `السلام علیکم ${v.father} صاحب،\n${v.name} کو سالگرہ بہت مبارک ہو! اللہ تعالیٰ ڈھیروں خوشیاں دے۔`,
+    en: v => `Assalam-o-Alaikum ${v.father},\nHappy birthday to ${v.name}! May Allah bless them with lots of happiness.` },
+  leave: { ur: v => `السلام علیکم ${v.father} صاحب،\n${v.name} کی چھٹی کی درخواست ${v.status === 'approved' ? 'منظور' : 'نامنظور'} کر دی گئی ہے۔`,
+    en: v => `Assalam-o-Alaikum ${v.father},\n${v.name}'s leave request has been ${v.status === 'approved' ? 'approved' : 'rejected'}.` },
+  hello: { ur: v => `السلام علیکم ${v.father} صاحب،`, en: v => `Assalam-o-Alaikum ${v.father},` },
+  feeDue: { ur: v => `السلام علیکم ${v.father} صاحب،\n${v.name} (${v.cls}) کی ${mName(v.m)} کی فیس ${rs(v.amount)} روپے ابھی باقی ہے۔ مہربانی فرما کر جلد جمع کروا دیں۔`,
+    en: v => `Assalam-o-Alaikum ${v.father},\nThe fee of Rs ${rs(v.amount)} for ${v.name} (${v.cls}) for ${enMonth(v.m)} is still due. Kindly pay it soon.` },
+  receipt: { ur: v => `السلام علیکم ${v.father} صاحب،\n${v.name} (${v.cls}) کی ${mName(v.m)} کی فیس ${rs(v.amount)} روپے وصول ہو گئی۔\nرسید نمبر: ${v.no}\nتاریخ: ${fmtD(v.date)}\nشکریہ!`,
+    en: v => `Assalam-o-Alaikum ${v.father},\nFee of Rs ${rs(v.amount)} for ${v.name} (${v.cls}) for ${enMonth(v.m)} has been received.\nReceipt no: ${v.no}\nDate: ${v.date}\nThank you!` },
+  absentToday: { ur: v => `السلام علیکم ${v.father} صاحب،\n${v.name} آج (${fmtD(v.date)}) اسکول میں غیر حاضر ہے۔`,
+    en: v => `Assalam-o-Alaikum ${v.father},\n${v.name} is absent from school today (${v.date}).` },
+  staffAcc: { ur: v => `السلام علیکم،\n${school()} کی ایپ میں آپ کا اکاؤنٹ بن گیا ہے۔\nموبائل: ${v.phone}\nپاس ورڈ: ${v.pass}\nلنک:\n${location.origin}`,
+    en: v => `Assalam-o-Alaikum,\nYour account in the ${school()} app is ready.\nMobile: ${v.phone}\nPassword: ${v.pass}\nLink:\n${location.origin}` },
+  parentLogin: { ur: v => `السلام علیکم ${v.father} صاحب،\n${school()} کی ایپ میں ${v.name} کی حاضری، ہوم ورک، فیس اور رزلٹ دیکھیں۔\nموبائل نمبر: ${v.phone}\nPIN: ${v.pin}\nلنک:\n${location.origin}`,
+    en: v => `Assalam-o-Alaikum ${v.father},\nSee ${v.name}'s attendance, homework, fees and results in the ${school()} app.\nMobile number: ${v.phone}\nPIN: ${v.pin}\nLink:\n${location.origin}` },
+};
+// Urdu text in WhatsApp: start every line right-to-left and keep English names/numbers as one piece,
+// so a name like "Ali Hassan" does not jumble the line. Link lines are left untouched.
+function urLines(t) {
+  return t.split('\n').map(l => /https?:\/\//.test(l) || !l.trim() ? l : '‏' + l.replace(/[A-Za-z0-9][A-Za-z0-9 .,'()\/:+#&-]*[A-Za-z0-9)]|[A-Za-z0-9]/g, m => '⁦' + m + '⁩')).join('\n');
+}
+function msg(key, v) {
+  const en = msgLang() === 'en', t = MSG[key][en ? 'en' : 'ur'](v) + (key === 'staffAcc' || key === 'parentLogin' ? `\n— ${school()}` : sig());
+  return en ? trText(t) : urLines(t);
+}
 const classes = () => me?.classes || [];
 const clsName = id => classes().find(c => c.id == id)?.name || '';
 const role = () => me?.user?.role;
@@ -286,6 +321,7 @@ const GET = p => api('GET', p), POST = (p, b) => api('POST', p, b || {}), DEL = 
 
 function head(t, sub) { $('#ttl').innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : ''); document.title = t + ' · زاہی اسکول'; }
 function navR() {
+  setTimeout(instUI, 0);
   const n = $('#nav'), side = $('#side'), h = $('#hBtn');
   document.body.classList.toggle('auth', !me);
   if (!me) { n.hidden = true; side.innerHTML = ''; h.hidden = true; return; }
@@ -318,7 +354,10 @@ async function render() {
 }
 const chips = (list, cur, act) => `<div class="chips">${list.map(([v, t]) => `<button class="chip${String(v) === String(cur) ? ' on' : ''}" data-act="${act}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div>`;
 const clsChips = cur => chips(classes().map(c => [c.id, c.name]), cur, 'cls');
-const curCls = () => P.c || S.c || classes()[0]?.id;
+// The chosen class is remembered on this device, so every screen opens on the same class.
+const clsKey = () => 'zcls:' + (me?.school?.id || '') + ':' + (me?.user?.id || '');
+function setCls(v) { S.c = +v; try { localStorage.setItem(clsKey(), String(+v)); } catch (e) {} }
+const curCls = () => { const v = P.c || S.c || +(localStorage.getItem(clsKey()) || 0); return classes().some(c => c.id == v) ? +v : classes()[0]?.id; };
 const noClass = () => `<div class="empty">ابھی کوئی کلاس نہیں بنی۔${role() === 'admin' ? '<br>"کلاسیں" میں جا کر پہلے کلاس بنائیں۔' : ' اسکول انتظامیہ سے کلاس بنوائیں۔'}</div>${role() === 'admin' ? '<button class="btn sm" data-go="classes">کلاس بنائیں</button>' : ''}`;
 const stat = (l, v, color, sub) => `<div class="card stat"><span>${l}</span><b${color ? ` style="color:${color}"` : ''}>${v}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
 const attBar = a => `<div class="bar"><i style="width:${a.total ? Math.round(a.present / a.total * 100) : 0}%"></i></div>`;
@@ -350,7 +389,7 @@ login() {
   <label class="f">پاس ورڈ / PIN<input name="password" type="password" required autocomplete="current-password"></label>
   <button class="btn" type="submit">لاگ ان</button></form>
   <div class="note">والدین: اسکول کا دیا ہوا 4 ہندسوں والا PIN لکھیں۔ ٹیچر اور انتظامیہ: اپنا پاس ورڈ۔</div></div>
-  ${brand ? '' : '<button class="link" data-go="setup">نیا اسکول رجسٹر کریں (صرف زاہی ایپس کے لیے)</button>'}<div class="vtag">Zahi School · ورژن ${APP_VERSION}</div>`;
+  ${brand ? '' : '<button class="link" data-go="setup">نیا اسکول رجسٹر کریں (صرف زاہی ایپس کے لیے)</button>'}<button class="card instCard" data-act="install" hidden style="flex-direction:row;align-items:center;gap:12px;max-width:460px;width:100%;margin:0 auto;cursor:pointer;text-align:start"><span style="font-size:26px">📲</span><span style="display:flex;flex-direction:column"><b>ایپ انسٹال کریں</b><span class="note">موبائل کی ہوم اسکرین پر Zahi School کا آئیکن بن جائے گا</span></span></button><div class="vtag">Zahi School · ورژن ${APP_VERSION}</div>`;
 },
 setup() {
   head('نیا اسکول', 'اسکول اور اس کا ایڈمن اکاؤنٹ بنائیں');
@@ -387,9 +426,9 @@ async dash() {
   const pct = d.total ? Math.round(d.present / d.total * 100) : 0, net = s.money.income - s.money.expense;
   const alert = (cls, title, list, line, action) => list.length ? `<div class="card alert ${cls}"><b style="font-size:14px">${title} (${list.length})</b>${list.slice(0, 6).map(x => `<div class="li"><button class="link" data-act="stuView" data-id="${x.id}" style="text-decoration:none;color:inherit;text-align:start">${esc(x.name)} <span class="note">· ${esc(x.class_name)}</span></button><span style="display:flex;gap:6px;align-items:center">${line(x)}${action ? action(x) : ''}</span></div>`).join('')}${list.length > 6 ? `<span class="note">اور ${list.length - 6} مزید</span>` : ''}</div>` : '';
   const alerts = [
-    alert('', 'مسلسل غیر حاضر', s.absentStreak, x => `<span class="pill no">${x.days} دن</span>`, x => waBtn(x.phone, `السلام علیکم ${x.father} صاحب،\n${x.name} پچھلے ${x.days} دن سے اسکول نہیں آ رہا/رہی۔ خیریت ہے؟ مہربانی فرما کر اسکول سے رابطہ کریں۔${sig()}`, 'پوچھیں')),
+    alert('', 'مسلسل غیر حاضر', s.absentStreak, x => `<span class="pill no">${x.days} دن</span>`, x => waBtn(x.phone, msg('absentDays', x), 'پوچھیں')),
     alert('w', 'کم حاضری (75% سے کم)', s.lowAttendance, x => `<span class="pill lv">${x.pct}%</span>`),
-    alert('', 'فیس کے نادہندہ (2+ مہینے)', s.defaulters, x => `<span class="pill no">${x.months} مہینے</span>`, x => waBtn(x.phone, `السلام علیکم ${x.father} صاحب،\n${x.name} کی ${x.months} مہینوں کی فیس باقی ہے۔ مہربانی فرما کر جلد جمع کروا دیں۔${sig()}`, 'یاد دہانی')),
+    alert('', 'فیس کے نادہندہ (2+ مہینے)', s.defaulters, x => `<span class="pill no">${x.months} مہینے</span>`, x => waBtn(x.phone, msg('dueMonths', x), 'یاد دہانی')),
     alert('w', 'کمزور طلبہ (50% سے کم)', s.weak, x => `<span class="pill lv">${x.pct}%</span>`),
     alert('g', 'کلاس کے ٹاپر', s.toppers, x => `<span class="pill ok">${x.pct}%</span>`),
   ].join('');
@@ -403,8 +442,7 @@ async dash() {
   ].filter(Boolean).join(' ');
   return `<div class="card" style="background:var(--soft)"><b style="font-size:14px">آج کا خلاصہ</b><span style="font-size:14px">${esc(summary)}</span></div>
   <div class="tiles">${[['att', 'حاضری لگائیں'], ['fees', 'فیس وصول'], ['stuForm', 'نیا داخلہ'], ['ann', 'اعلان'], ['accounts', 'کیش بک'], ['reports', 'رپورٹس']].map(([k, t]) => `<button class="tile" data-go="${k}">${icon(MOD[k === 'stuForm' ? 'students' : k][1])}${t}</button>`).join('')}</div>
-  ${s.birthdays.length ? `<div class="card alert g"><b style="font-size:14px">آج سالگرہ</b>${s.birthdays.map(b => `<div class="li"><span>${esc(b.name)} <span class="note">· ${esc(b.class_name)}</span></span>${waBtn(b.phone, `السلام علیکم ${b.father} صاحب،
-${b.name} کو سالگرہ بہت مبارک ہو! اللہ تعالیٰ ڈھیروں خوشیاں دے۔${sig()}`, 'مبارکباد بھیجیں')}</div>`).join('')}</div>` : ''}
+  ${s.birthdays.length ? `<div class="card alert g"><b style="font-size:14px">آج سالگرہ</b>${s.birthdays.map(b => `<div class="li"><span>${esc(b.name)} <span class="note">· ${esc(b.class_name)}</span></span>${waBtn(b.phone, msg('birthday', b), 'مبارکباد بھیجیں')}</div>`).join('')}</div>` : ''}
   <div class="grid2 g-auto">${stat('کل طلبہ', d.total)}${stat('آج حاضر', `${d.present} <span style="font-size:13px">(${pct}%)</span>`, 'var(--good)')}${stat('اس مہینے فیس وصول', rs(d.collected), '', `${d.dueCount} طلبہ کی باقی`)}${stat('اس مہینے بچت', rs(net), net < 0 ? 'var(--bad)' : 'var(--good)', `اخراجات ${rs(s.money.expense)}`)}</div>
   ${s.pendingLeaves || s.openMessages ? `<button class="row" data-go="inbox"><span class="t"><b>${s.pendingLeaves} چھٹی کی درخواستیں · ${s.openMessages} پیغامات</b><span>والدین جواب کا انتظار کر رہے ہیں</span></span><span class="pill no">دیکھیں</span></button>` : ''}
   <div class="two"><div class="card"><b style="font-size:14px">پچھلے 7 دن کی حاضری (%)</b>${s.attendanceTrend.length ? bars(s.attendanceTrend, r => fmtD(r.date), r => Math.round(r.p / r.t * 100)) : '<div class="empty">ابھی حاضری نہیں لگی</div>'}</div>
@@ -420,7 +458,7 @@ async students() {
   const q = (P.q || '').trim(), c = curCls();
   head('طلبہ', q ? 'تمام کلاسوں میں تلاش' : clsName(c));
   const list = await GET('/api/students?' + (q ? 'q=' + encodeURIComponent(q) : 'class_id=' + c));
-  return `${role() === 'admin' ? `<div class="grid2"><button class="btn" data-act="newStu">${icon('users')} نیا داخلہ</button><button class="btn o" data-go="classes">کلاسیں / پروموشن</button></div>` : ''}
+  return `${can('students') ? `<div class="grid2"><button class="btn" data-act="newStu">${icon('users')} نیا داخلہ</button><button class="btn o" data-go="classes">کلاسیں / پروموشن</button></div>` : ''}
   <label class="f">تلاش (تمام کلاسیں)<input id="q" value="${esc(q)}" placeholder="نام، والد، رول یا فون"></label>${q ? '' : clsChips(c)}
   <div class="note">${list.length} طلبہ</div><div class="two">
   ${list.map(s => `<button class="row" data-act="stuView" data-id="${s.id}"><span class="t"><b>${esc(s.name)}</b><span>${q ? esc(s.class_name) + ' · ' : ''}رول <span class="num">${s.roll ?? '—'}</span> · والد: ${esc(s.father)}</span></span>${s.paid ? '<span class="pill ok">فیس ادا</span>' : '<span class="pill no">فیس باقی</span>'}</button>`).join('') || '<div class="empty">کوئی طالب علم نہیں</div>'}</div>`;
@@ -438,7 +476,8 @@ async stuForm() {
   <div class="grid2"><label class="f">ماہانہ فیس (روپے) *<input name="fee" type="number" min="0" required class="num" value="${esc(s.fee)}"></label>
   <label class="f">جنس<select name="gender"><option value="">—</option><option${s.gender === 'لڑکا' ? ' selected' : ''}>لڑکا</option><option${s.gender === 'لڑکی' ? ' selected' : ''}>لڑکی</option></select></label></div>
   <div class="grid2"><label class="f">تاریخ پیدائش<input name="dob" type="date" class="num" value="${esc(s.dob || '')}"></label>
-  <label class="f">داخلہ نمبر<input name="adm_no" class="num" value="${esc(s.adm_no || '')}"></label></div>
+  <label class="f">داخلہ نمبر${P.id ? '' : ' (خالی چھوڑیں تو خود لگ جائے گا)'}<input name="adm_no" class="num" value="${esc(s.adm_no || '')}"></label></div>
+  ${P.id ? '' : `<label class="f">والدین کا PIN (خالی چھوڑیں تو داخلہ نمبر ہی PIN ہوگا)<input name="pin" inputmode="numeric" pattern="[0-9]{4,12}" class="num" placeholder="مثلاً 1234"></label>`}
   <div class="grid2"><label class="f">تاریخ داخلہ<input name="adm_date" type="date" class="num" value="${esc(s.adm_date || '')}"></label>
   <label class="f">پتہ<input name="address" value="${esc(s.address || '')}"></label></div>
   <button class="btn" type="submit">محفوظ کریں</button></form>
@@ -449,10 +488,10 @@ async stuView() {
   head(s.name, `${s.class_name} · رول ${s.roll ?? '—'}`);
   const tn = P.tn || S.tn || TESTS[0], rows = s.results.filter(r => r.name === tn);
   const got = rows.reduce((a, r) => a + (r.marks ?? 0), 0), tot = rows.filter(r => r.marks != null).reduce((a, r) => a + r.total, 0);
-  const pinBox = P.pin ? `<div class="box">والدین کا PIN: <span class="pin">${esc(P.pin)}</span><br><span class="note">یہ PIN صرف ابھی نظر آ رہا ہے۔ والدین کو بھیج دیں۔</span><br>${waBtn(s.phone, loginMsg(s, P.pin), 'PIN واٹس ایپ پر بھیجیں')}</div>` : '';
+  const pinBox = P.sib ? `<div class="box">اس موبائل نمبر پر والدین کا اکاؤنٹ پہلے سے ہے (بہن/بھائی)۔ PIN وہی رہے گا جو پہلے تھا۔</div>` : P.pin ? `<div class="box">والدین کا PIN: <span class="pin">${esc(P.pin)}</span><br><span class="note">لاگ ان: والدین کا موبائل نمبر + یہ PIN۔ بھولنے پر ایڈمن یہیں سے نیا PIN لگا سکتا ہے۔</span><br>${waBtn(s.phone, loginMsg(s, P.pin), 'PIN واٹس ایپ پر بھیجیں')}</div>` : '';
   return `${pinBox}<div class="two"><div class="card"><span class="note">والد: ${esc(s.father)} · <span class="num">${esc(s.phone)}</span> · ماہانہ فیس <span class="num">${rs(s.fee)}</span></span>
   ${s.adm_no || s.dob ? `<span class="note">${s.adm_no ? 'داخلہ نمبر ' + esc(s.adm_no) : ''}${s.dob ? ' · پیدائش ' + fullD(s.dob) : ''}</span>` : ''}
-  <div class="grid2">${waBtn(s.phone, `السلام علیکم ${s.father} صاحب،${sig()}`, 'والدین کو واٹس ایپ')}${role() === 'admin' ? `<button class="chip" data-act="editStu" data-id="${s.id}">معلومات بدلیں</button>` : ''}</div>
+  <div class="grid2">${waBtn(s.phone, msg('hello', s), 'والدین کو واٹس ایپ')}${role() === 'admin' ? `<button class="chip" data-act="editStu" data-id="${s.id}">معلومات بدلیں</button>` : ''}</div>
   <div class="grid2"><button class="chip" data-act="openPrint" data-v="admForm">داخلہ فارم پرنٹ</button><button class="chip" data-act="openPrint" data-v="report">رزلٹ کارڈ پرنٹ</button></div>
   ${role() === 'admin' ? `<div class="grid2"><button class="chip" data-act="openCert" data-v="char">کریکٹر سرٹیفکیٹ</button><button class="chip" data-act="openCert" data-v="leave">اسکول چھوڑنے کا سرٹیفکیٹ</button></div>` : ''}</div>
   <div class="grid2">${stat('آج', s.today ? AT[s.today] : 'ابھی نہیں لگی', s.today === 'P' ? 'var(--good)' : s.today ? 'var(--bad)' : 'var(--mut)')}<div class="card stat"><span>اس مہینے حاضری</span><b>${s.attendance.present}/${s.attendance.total}</b>${attBar(s.attendance)}</div></div></div>
@@ -462,7 +501,9 @@ async stuView() {
   <div class="note">کل ${got}/${tot}${tot ? ` (${Math.round(got / tot * 100)}%)` : ''} · کلاس پوزیشن ${s.positions[tn] ?? '—'}</div>
   ${waBtn(s.phone, resultText(s, tn), 'رزلٹ والدین کو واٹس ایپ کریں')}` : '<div class="empty">اس امتحان کے نمبر ابھی درج نہیں ہوئے</div>'}
   ${role() === 'accountant' ? '' : `<form id="cmf" class="card" style="gap:6px"><label class="f">رزلٹ کارڈ کے لیے ٹیچر کا تبصرہ<textarea name="comment">${esc(s.comment)}</textarea></label><button class="btn sm" type="submit">تبصرہ محفوظ کریں</button></form>`}
-  ${role() === 'admin' ? `<div class="grid2"><button class="btn o sm" data-act="resetPin" data-id="${s.id}">والدین کا نیا PIN</button>
+  ${role() === 'admin' ? `<div class="card" style="gap:6px"><b style="font-size:13px">والدین کا PIN بدلیں</b><span class="note">داخلہ نمبر: <span class="num">${esc(s.adm_no || '—')}</span> · PIN بھول جائیں تو یہاں نیا لگا دیں</span>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:end"><label class="f" style="flex:1;min-width:120px">نیا PIN<input id="pinIn" inputmode="numeric" class="num" placeholder="4 سے 12 ہندسے"></label><button class="chip" data-act="resetPin" data-id="${s.id}">یہ PIN لگائیں</button><button class="chip" data-act="resetPin" data-id="${s.id}" data-v="adm">داخلہ نمبر کو PIN بنائیں</button></div></div>
+  <div class="grid2">
   <button class="btn r sm" data-act="delStu" data-id="${s.id}">${armed === 'ds' ? 'یقین ہے؟ دوبارہ دبائیں' : 'اسکول سے خارج کریں'}</button></div>` : ''}
   <button class="btn o sm" data-go="students">واپس</button>`;
 },
@@ -483,15 +524,16 @@ report() {
 classes() {
   head('کلاسیں', school());
   const opts = classes().map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
-  return `<form id="clf" class="grid2" style="align-items:end"><label class="f">نئی کلاس<input name="name" required placeholder="مثلاً کلاس 5"></label><button class="btn sm" type="submit">شامل کریں</button></form>
-  <div class="two">${classes().map(c => `<div class="row"><span class="t"><b>${esc(c.name)}</b></span><button class="chip" data-act="delCls" data-id="${c.id}">${armed === 'dc' + c.id ? 'یقین ہے؟' : 'مٹائیں'}</button></div>`).join('') || '<div class="empty">ابھی کوئی کلاس نہیں</div>'}</div>
+  const E = P.ce ? classes().find(c => c.id == P.ce) : null;
+  return `<form id="clf" class="grid2" style="align-items:end"${E ? ` data-id="${E.id}"` : ''}><label class="f">${E ? 'کلاس کا نیا نام' : 'نئی کلاس'}<input name="name" required placeholder="مثلاً کلاس 5" value="${E ? esc(E.name) : ''}"></label><button class="btn sm" type="submit">${E ? 'محفوظ کریں' : 'شامل کریں'}</button></form>
+  <div class="two">${classes().map(c => `<div class="row"><span class="t"><b>${esc(c.name)}</b></span><span style="display:flex;gap:6px"><button class="chip" data-act="editRec" data-v="ce" data-id="${c.id}">نام بدلیں</button><button class="chip" data-act="delCls" data-id="${c.id}">${armed === 'dc' + c.id ? 'یقین ہے؟' : 'مٹائیں'}</button></span></div>`).join('') || '<div class="empty">ابھی کوئی کلاس نہیں</div>'}</div>
   ${classes().length > 1 ? `<form id="prf" class="card" style="gap:8px"><b style="font-size:14px">پروموشن — پوری کلاس اگلی کلاس میں</b><span class="note">نئے سال پر: پہلے سب سے بڑی کلاس آگے بھیجیں، پھر نیچے والی، تاکہ کلاسیں آپس میں نہ ملیں۔</span>
   <div class="grid2"><label class="f">اس کلاس کے سب طلبہ<select name="from">${opts}</select></label><label class="f">اس کلاس میں بھیجیں<select name="to">${opts}</select></label></div>
   <button class="btn sm o" type="submit">پروموٹ کریں</button></form>` : ''}`;
 },
 
 async fees() {
-  const m = P.m || me.months[0], f = P.f || 'due', c = P.fc || 'all';
+  const m = P.m || me.months[0], f = P.f || 'due', c = P.fc || S.fc || 'all';
   head('فیس', mName(m));
   const d = await GET('/api/fees?month=' + m);
   const inCls = d.students.filter(s => c === 'all' || s.class_name === clsName(c));
@@ -500,14 +542,14 @@ async fees() {
   return `<button class="btn o sm" data-act="printList" data-v="challans">${icon('print')} اس مہینے کے فیس چالان پرنٹ کریں</button><div class="grid3">${stat('وصول', rs(coll), 'var(--good)')}${stat('باقی', rs(dueL.reduce((a, s) => a + s.fee, 0)), 'var(--bad)')}${stat('طلبہ باقی', dueL.length)}</div>
   ${chips(me.months.map(x => [x, mName(x)]), m, 'fM')}${chips([['all', 'سب کلاسیں'], ...classes().map(x => [x.id, x.name])], c, 'fC')}${chips([['due', 'باقی'], ['paid', 'ادا شدہ'], ['all', 'سب']], f, 'fF')}
   <div class="two">${list.map(s => `<div class="row"><span class="t"><b>${esc(s.name)}</b><span>${esc(s.class_name)} · <span class="num">${rs(s.amount ?? s.fee)}</span> روپے</span></span>
-   ${s.amount != null ? `<span style="display:flex;gap:6px"><button class="chip" data-act="receipt" data-id="${s.id}">رسید</button><button class="pill ok" style="border:0;cursor:pointer" data-act="unpay" data-id="${s.id}">${armed === 'up' + s.id ? 'واپس لیں؟' : 'ادا ' + fmtD(s.paid_date) + ' ✕'}</button></span>`
-   : `<span style="display:flex;gap:6px">${waBtn(s.phone, `السلام علیکم ${s.father} صاحب،\n${s.name} (${s.class_name}) کی ${mName(m)} کی فیس ${rs(s.fee)} روپے ابھی باقی ہے۔ مہربانی فرما کر جلد جمع کروا دیں۔${sig()}`, 'یاد دہانی')}<button class="chip" data-act="pay" data-id="${s.id}">وصول</button></span>`}</div>`).join('') || '<div class="empty">کوئی نہیں</div>'}</div>`;
+   ${s.amount != null ? `<span style="display:flex;gap:6px"><button class="chip" data-act="receipt" data-id="${s.id}">رسید</button><button class="pill ok" style="border:0;cursor:pointer" data-act="unpay" data-id="${s.id}"${role() === 'admin' ? '' : ' disabled'}>${armed === 'up' + s.id ? 'واپس لیں؟' : 'ادا ' + fmtD(s.paid_date) + ' ✕'}</button></span>`
+   : `<span style="display:flex;gap:6px">${waBtn(s.phone, msg('feeDue', { ...s, cls: s.class_name, m, amount: s.fee }), 'یاد دہانی')}<button class="chip" data-act="pay" data-id="${s.id}">وصول</button></span>`}</div>`).join('') || '<div class="empty">کوئی نہیں</div>'}</div>`;
 },
 receipt() {
   const s = P.s, m = P.m;
   head('فیس کی رسید', s.name);
   const no = `${m.replace('-', '')}-${s.id}`;
-  return `<div class="noprint grid3"><button class="btn" data-act="print">${icon('print')} پرنٹ</button>${waBtn(s.phone, `السلام علیکم ${s.father} صاحب،\n${s.name} (${s.class_name}) کی ${mName(m)} کی فیس ${rs(s.amount)} روپے وصول ہو گئی۔ رسید نمبر ${no}، تاریخ ${fmtD(s.paid_date)}۔ شکریہ!${sig()}`, 'رسید واٹس ایپ کریں')}<button class="btn o" data-go="fees">واپس</button></div>
+  return `<div class="noprint grid3"><button class="btn" data-act="print">${icon('print')} پرنٹ</button>${waBtn(s.phone, msg('receipt', { ...s, cls: s.class_name, m, no, date: s.paid_date }), 'رسید واٹس ایپ کریں')}<button class="btn o" data-go="fees">واپس</button></div>
   <div class="paper">${logoImg(64, 'display:block;margin:0 auto 6px')}<h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')} ${me.school.phone ? '· ' + esc(me.school.phone) : ''}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>فیس کی رسید</b></div>
   <table>${[['رسید نمبر', no], ['تاریخ', fullD(s.paid_date)], ['طالب علم', s.name], ['والد', s.father], ['کلاس', s.class_name], ['مہینہ', mName(m)], ['رقم', rs(s.amount) + ' روپے']].map(([k, v]) => `<tr><th style="width:35%">${k}</th><td>${esc(v)}</td></tr>`).join('')}</table>
   <div class="sign"><span>وصول کنندہ</span><span>مہر اسکول</span></div></div>`;
@@ -532,27 +574,40 @@ async inbox() {
     const st = P.st || 'pending', list = await GET('/api/leaves?status=' + st);
     html += chips([['pending', 'زیر غور'], ['all', 'سب']], st, 'st') + (list.map(l => `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:14px">${esc(l.name)} <span class="note">· ${esc(l.class_name)}</span></b>${lvPill(l.status)}</div>
     <span class="note">${fullD(l.from_date)}${l.to_date !== l.from_date ? ' سے ' + fullD(l.to_date) + ' تک' : ''}</span><span style="font-size:14px;white-space:pre-line">${esc(l.reason)}</span>
-    ${l.status === 'pending' ? `<div class="grid2"><button class="btn sm" data-act="leave" data-id="${l.id}" data-v="approved">منظور کریں</button><button class="btn sm r" data-act="leave" data-id="${l.id}" data-v="rejected">نامنظور</button></div><span class="note">منظوری پر ان دنوں کی حاضری خود "چھٹی" لگ جائے گی۔</span>` : waBtn(l.phone, `السلام علیکم ${l.father} صاحب،\n${l.name} کی چھٹی کی درخواست ${l.status === 'approved' ? 'منظور' : 'نامنظور'} کر دی گئی ہے۔${sig()}`, 'والدین کو بتائیں')}</div>`).join('') || '<div class="empty">کوئی درخواست نہیں</div>');
+    ${l.status === 'pending' ? `<div class="grid2"><button class="btn sm" data-act="leave" data-id="${l.id}" data-v="approved">منظور کریں</button><button class="btn sm r" data-act="leave" data-id="${l.id}" data-v="rejected">نامنظور</button></div><span class="note">منظوری پر ان دنوں کی حاضری خود "چھٹی" لگ جائے گی۔</span>` : waBtn(l.phone, msg('leave', l), 'والدین کو بتائیں')}</div>`).join('') || '<div class="empty">کوئی درخواست نہیں</div>');
   } else {
     const open = P.open !== '0', list = await GET('/api/messages?open=' + (open ? 1 : 0));
     html += chips([['1', 'جواب باقی'], ['0', 'سب']], open ? '1' : '0', 'open') + (list.map(m => `<div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:14px">${esc(m.father)} <span class="note">(${esc(m.name)} · ${esc(m.class_name)})</span></b><span class="note num">${fmtD(m.date)}</span></div>
     <span style="font-size:14px;white-space:pre-line">${esc(m.text)}</span>
-    ${m.reply ? `<div class="box"><b style="font-size:12px">جواب (${fmtD(m.reply_date)}):</b> ${esc(m.reply)}</div>` : `<form class="rpf" data-id="${m.id}" style="display:flex;flex-direction:column;gap:6px"><label class="f">جواب<textarea name="reply" required style="height:64px"></textarea></label><div class="grid2"><button class="btn sm" type="submit">جواب بھیجیں</button>${waBtn(m.phone, `السلام علیکم ${m.father} صاحب،${sig()}`, 'واٹس ایپ پر بات کریں')}</div></form>`}</div>`).join('') || '<div class="empty">کوئی پیغام نہیں</div>');
+    ${m.reply ? `<div class="box"><b style="font-size:12px">جواب (${fmtD(m.reply_date)}):</b> ${esc(m.reply)}</div>` : `<form class="rpf" data-id="${m.id}" style="display:flex;flex-direction:column;gap:6px"><label class="f">جواب<textarea name="reply" required style="height:64px"></textarea></label><div class="grid2"><button class="btn sm" type="submit">جواب بھیجیں</button>${waBtn(m.phone, msg('hello', m), 'واٹس ایپ پر بات کریں')}</div></form>`}</div>`).join('') || '<div class="empty">کوئی پیغام نہیں</div>');
   }
   return html;
 },
 
 async teachers() {
-  head('اساتذہ اور عملہ', school());
-  const list = await GET('/api/teachers');
-  const box = P.pass ? `<div class="box">ٹیچر کا پاس ورڈ: <span class="pin">${esc(P.pass)}</span><br>${waBtn(P.tphone, `السلام علیکم،\n${school()} کی ایپ میں آپ کا اکاؤنٹ بن گیا ہے۔\nلنک: ${location.origin}\nموبائل: ${P.tphone}\nپاس ورڈ: ${P.pass}`, 'واٹس ایپ پر بھیجیں')}</div>` : '';
-  return `${box}<div class="two"><form id="tf" class="card" style="gap:8px"><b style="font-size:14px">نیا ٹیچر</b>
-  <div class="grid2"><label class="f">عہدہ<select name="role"><option value="teacher">ٹیچر</option><option value="accountant">اکاؤنٹنٹ / کلرک</option></select></label><label class="f">ماہانہ تنخواہ<input name="salary" type="number" min="0" class="num"></label></div>
+  head('صارفین اور اجازتیں', school());
+  const list = await GET('/api/teachers'), ed = P.ed ? list.find(t => t.id == P.ed) : null;
+  const permsOf = t => t.perms ? JSON.parse(t.perms) : DEF_PERMS[t.role];
+  const ticks = (sel, nm) => `<div class="pgrid">${PERM_KEYS.map(k => `<label class="pchk"><input type="checkbox" name="${nm}" value="${k}"${sel.includes(k) ? ' checked' : ''}>${MOD[k][0]}</label>`).join('')}</div>`;
+  const box = P.pass ? `<div class="box">${esc(P.tname || '')} کا پاس ورڈ: <span class="pin">${esc(P.pass)}</span><br>${waBtn(P.tphone, msg('staffAcc', { phone: P.tphone, pass: P.pass }), 'واٹس ایپ پر بھیجیں')}</div>` : '';
+  const form = ed ? `<form id="tef" data-id="${ed.id}" class="card" style="gap:8px"><b style="font-size:14px">${esc(ed.name)} — معلومات اور اجازتیں بدلیں</b>
+  <div class="grid2"><label class="f">نام<input name="name" required value="${esc(ed.name)}"></label><label class="f">موبائل نمبر<input name="phone" required class="num" value="${esc(ed.phone)}"></label></div>
+  <div class="grid2"><label class="f">عہدہ<select name="role"><option value="teacher"${ed.role === 'teacher' ? ' selected' : ''}>ٹیچر</option><option value="accountant"${ed.role === 'accountant' ? ' selected' : ''}>اکاؤنٹنٹ / کلرک</option></select></label><label class="f">ماہانہ تنخواہ<input name="salary" type="number" min="0" class="num" value="${ed.salary || ''}"></label></div>
+  <div class="f note">یہ صارف کیا کیا کر سکتا ہے؟</div>${ticks(permsOf(ed), 'perm')}
+  <label class="f">نیا پاس ورڈ (خالی چھوڑیں تو نہیں بدلے گا)<input name="password" minlength="4"></label>
+  <div class="grid2"><button class="btn sm" type="submit">محفوظ کریں</button><button class="btn o sm" type="button" data-act="tEdit" data-id="">منسوخ</button></div>
+  <span class="note">پرانے اندراج مٹانا یا بدلنا صرف ایڈمن (پرنسپل) کر سکتا ہے۔</span></form>`
+  : `<form id="tf" class="card" style="gap:8px"><b style="font-size:14px">نیا صارف (ٹیچر / اکاؤنٹنٹ)</b>
+  <div class="grid2"><label class="f">عہدہ<select name="role" id="tRole"><option value="teacher">ٹیچر</option><option value="accountant">اکاؤنٹنٹ / کلرک</option></select></label><label class="f">ماہانہ تنخواہ<input name="salary" type="number" min="0" class="num"></label></div>
   <label class="f">نام<input name="name" required></label><label class="f">موبائل نمبر<input name="phone" inputmode="tel" required class="num"></label>
-  <label class="f">پاس ورڈ (خالی چھوڑیں تو خود بن جائے گا)<input name="password" minlength="4"></label><button class="btn sm" type="submit">اکاؤنٹ بنائیں</button>
-  <span class="note">اکاؤنٹنٹ صرف فیس، اکاؤنٹس، اخراجات اور طلبہ کی فہرست دیکھ سکتا ہے۔</span></form>
-  <div style="display:flex;flex-direction:column;gap:8px">${list.map(t => `<div class="card" style="gap:6px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="t" style="display:flex;flex-direction:column"><b style="font-size:14px">${esc(t.name)} <span class="pill in">${t.role === 'accountant' ? 'اکاؤنٹنٹ' : 'ٹیچر'}</span></b><span class="num note">${esc(t.phone)}</span></span><button class="chip" data-act="delT" data-id="${t.id}">${armed === 'dt' + t.id ? 'یقین ہے؟' : 'ہٹائیں'}</button></div>
-  <form class="salf" data-id="${t.id}" style="display:flex;gap:6px;align-items:end"><label class="f" style="flex:1">ماہانہ تنخواہ<input name="salary" type="number" min="0" class="num" value="${t.salary || ''}"></label><button class="chip" type="submit">محفوظ</button><button class="chip" type="button" data-act="tPass" data-id="${t.id}" data-p="${esc(t.phone)}">نیا پاس ورڈ</button></form></div>`).join('') || '<div class="empty">ابھی کوئی ٹیچر نہیں</div>'}
+  <label class="f">پاس ورڈ (خالی چھوڑیں تو خود بن جائے گا)<input name="password" minlength="4"></label>
+  <div class="f note">اجازتیں — یہ صارف کیا کیا کر سکتا ہے؟</div>${ticks(DEF_PERMS.teacher, 'perm')}
+  <button class="btn sm" type="submit">صارف بنائیں</button></form>`;
+  return `${box}<div class="two">${form}
+  <div style="display:flex;flex-direction:column;gap:8px">${list.map(t => `<div class="card" style="gap:6px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="t" style="display:flex;flex-direction:column"><b style="font-size:14px">${esc(t.name)} <span class="pill in">${t.role === 'accountant' ? 'اکاؤنٹنٹ' : 'ٹیچر'}</span></b><span class="num note">${esc(t.phone)}${t.salary ? ' · تنخواہ ' + rs(t.salary) : ''}</span></span>
+  <button class="chip" data-act="delT" data-id="${t.id}">${armed === 'dt' + t.id ? 'یقین ہے؟' : 'ہٹائیں'}</button></div>
+  <div class="note">${permsOf(t).map(k => MOD[k]?.[0]).filter(Boolean).join('، ') || 'کوئی اجازت نہیں'}</div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip" data-act="tEdit" data-id="${t.id}">معلومات / اجازتیں بدلیں</button><button class="chip" data-act="tPass" data-id="${t.id}" data-p="${esc(t.phone)}" data-n="${esc(t.name)}">نیا پاس ورڈ</button></div></div>`).join('') || '<div class="empty">ابھی کوئی صارف نہیں</div>'}
   <button class="btn o sm" data-go="staffAtt">اساتذہ کی حاضری</button></div></div>`;
 },
 async staffAtt() {
@@ -568,17 +623,17 @@ async staffAtt() {
 async exp() {
   const m = P.m || me.months[0];
   head('اخراجات', mName(m));
-  const d = await GET('/api/expenses?month=' + m);
+  const d = await GET('/api/expenses?month=' + m); P.items = d.items; const E = P.ee ? d.items.find(x => x.id == P.ee) : null;
   const total = d.items.reduce((a, x) => a + x.amount, 0), net = d.income - total;
   const byCat = Object.entries(d.items.reduce((a, x) => (a[x.category] = (a[x.category] || 0) + x.amount, a), {})).sort((a, b) => b[1] - a[1]);
   return `<div class="grid3">${stat('فیس آمدنی', rs(d.income), 'var(--good)')}${stat('اخراجات', rs(total), 'var(--bad)')}${stat('بچت', rs(net), net < 0 ? 'var(--bad)' : 'var(--good)')}</div>
   ${chips(me.months.map(x => [x, mName(x)]), m, 'fM')}
-  <div class="two"><form id="exf" class="card" style="gap:8px"><b style="font-size:14px">نیا خرچ</b>
-  <div class="grid2"><label class="f">قسم<select name="category">${EXP_CAT.map(c => `<option>${c}</option>`).join('')}</select></label><label class="f">رقم<input name="amount" type="number" min="1" required class="num"></label></div>
-  <div class="grid2"><label class="f">تاریخ<input name="date" type="date" class="num" value="${today()}" max="${today()}"></label><label class="f">تفصیل<input name="note" placeholder="مثلاً مس صائمہ کی تنخواہ"></label></div>
-  <button class="btn sm" type="submit">درج کریں</button></form>
+  <div class="two"><form id="exf" class="card" style="gap:8px"${E ? ` data-id="${E.id}"` : ''}><b style="font-size:14px">${E ? 'خرچ بدلیں' : 'نیا خرچ'}</b>
+  <div class="grid2"><label class="f">قسم<select name="category">${[...new Set([...(E ? [E.category] : []), ...EXP_CAT])].map(c => `<option${E && E.category === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><label class="f">رقم<input name="amount" type="number" min="1" required class="num" value="${E ? E.amount : ''}"></label></div>
+  <div class="grid2"><label class="f">تاریخ<input name="date" type="date" class="num" value="${E ? E.date : today()}" max="${today()}"></label><label class="f">تفصیل<input name="note" placeholder="مثلاً مس صائمہ کی تنخواہ" value="${E ? esc(E.note) : ''}"></label></div>
+  <div class="grid2"><button class="btn sm" type="submit">${E ? 'محفوظ کریں' : 'درج کریں'}</button>${E ? '<button class="btn o sm" type="button" data-act="editRec" data-v="ee" data-id="">منسوخ</button>' : ''}</div></form>
   ${byCat.length ? `<div class="card"><b style="font-size:14px">قسم وار</b>${byCat.map(([k, v]) => `<div style="font-size:13px"><div style="display:flex;justify-content:space-between"><span>${esc(k)}</span><b class="num">${rs(v)}</b></div><div class="bar"><i style="width:${Math.round(v / total * 100)}%;background:var(--acc)"></i></div></div>`).join('')}</div>` : ''}</div>
-  ${d.items.map(x => `<div class="row"><span class="t"><b>${esc(x.category)} · <span class="num">${rs(x.amount)}</span></b><span>${fmtD(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</span></span><button class="chip" data-act="delExp" data-id="${x.id}">${armed === 'de' + x.id ? 'یقین ہے؟' : 'مٹائیں'}</button></div>`).join('') || '<div class="empty">اس مہینے کوئی خرچ درج نہیں</div>'}`;
+  ${d.items.map(x => `<div class="row"><span class="t"><b>${esc(x.category)} · <span class="num">${rs(x.amount)}</span></b><span>${fmtD(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</span></span>${role() === 'admin' ? `<span style="display:flex;gap:6px"><button class="chip" data-act="editRec" data-v="ee" data-id="${x.id}">بدلیں</button><button class="chip" data-act="delExp" data-id="${x.id}">${armed === 'de' + x.id ? 'یقین ہے؟' : 'مٹائیں'}</button></span>` : ''}</div>`).join('') || '<div class="empty">اس مہینے کوئی خرچ درج نہیں</div>'}`;
 },
 
 settings() {
@@ -586,6 +641,7 @@ settings() {
   const col = P.color || me.school.color || COLORS[0];
   return `<form id="sf" class="card" style="gap:10px"><label class="f">اسکول کا نام (میسج، رسید اور رزلٹ میں جائے گا)<input name="name" required value="${esc(school())}"></label>
   <div class="grid2"><label class="f">اسکول کا فون<input name="phone" class="num" value="${esc(me.school.phone || '')}"></label><label class="f">پتہ<input name="address" value="${esc(me.school.address || '')}"></label></div>
+  <label class="f">والدین کو واٹس ایپ میسج کی زبان<select name="msg_lang"><option value="ur"${msgLang() === 'ur' ? ' selected' : ''}>اردو</option><option value="en"${msgLang() === 'en' ? ' selected' : ''}>English</option></select></label>
   <div class="f note">اسکول کا لوگو</div>
   <div style="display:flex;gap:12px;align-items:center">${(P.logo ?? logoOf()) ? `<img src="${esc(P.logo ?? logoOf())}" alt="لوگو" style="width:72px;height:72px;object-fit:contain;border-radius:50%;background:#fff;border:1px solid var(--line)">` : '<span class="note">ابھی کوئی لوگو نہیں</span>'}
   <label class="btn o sm" style="width:auto;cursor:pointer">لوگو چنیں<input type="file" id="logoIn" accept="image/*" hidden></label>${(P.logo ?? logoOf()) ? '<button type="button" class="chip" data-act="rmLogo">ہٹائیں</button>' : ''}</div>
@@ -615,7 +671,7 @@ async att() {
   <div class="note" style="display:flex;justify-content:space-between"><span style="color:var(--good)">حاضر ${cnt('P')}</span><span style="color:var(--bad)">غیر حاضر ${cnt('A')}</span><span style="color:var(--wfg)">چھٹی ${cnt('L')}</span></div>
   <div class="two">${st.map(s => `<div class="row"><span class="t"><b>${esc(s.name)}</b><span>رول <span class="num">${s.roll ?? '—'}</span></span></span><span class="seg">${Object.entries(AT).map(([k, l]) => `<button class="${d[s.id] === k ? 's' + k : ''}" data-act="mark" data-id="${s.id}" data-k="${k}">${l}</button>`).join('')}</span></div>`).join('') || '<div class="empty">اس کلاس میں کوئی طالب علم نہیں</div>'}</div>
   ${st.length ? `<button class="btn" data-act="saveAtt">${P.saved ? 'حاضری دوبارہ محفوظ کریں' : 'حاضری محفوظ کریں'}</button>` : ''}
-  ${absent.length ? `<div class="card" style="gap:6px"><b style="font-size:13px">غیر حاضر بچوں کے والدین کو اطلاع</b>${absent.map(s => `<div style="display:flex;justify-content:space-between;align-items:center"><span>${esc(s.name)}</span>${waBtn(s.phone, `السلام علیکم ${s.father} صاحب،\n${s.name} آج (${fmtD(date)}) اسکول میں غیر حاضر ہے۔${sig()}`)}</div>`).join('')}</div>` : ''}`;
+  ${absent.length ? `<div class="card" style="gap:6px"><b style="font-size:13px">غیر حاضر بچوں کے والدین کو اطلاع</b>${absent.map(s => `<div style="display:flex;justify-content:space-between;align-items:center"><span>${esc(s.name)}</span>${waBtn(s.phone, msg('absentToday', { ...s, date }))}</div>`).join('')}</div>` : ''}`;
 },
 async hw() {
   if (!classes().length) { head('ہوم ورک'); return noClass(); }
@@ -624,7 +680,7 @@ async hw() {
   const list = await GET('/api/homework?class_id=' + c);
   return `${clsChips(c)}<div class="two"><form id="hwf" class="card" style="gap:8px"><label class="f">مضمون<select name="subject">${SUBJ.map(s => `<option>${s}</option>`).join('')}</select></label>
   <label class="f">آج کا کام<textarea name="text" required placeholder="مثلاً سبق 8 پڑھیں اور سوال 1 سے 5 لکھیں"></textarea></label><button class="btn sm" type="submit">والدین کو بھیجیں</button></form>
-  <div style="display:flex;flex-direction:column;gap:8px">${list.map(h => `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:14px">${esc(h.subject)}</b><span class="note num">${fmtD(h.date)} <button class="chip" data-act="delHw" data-id="${h.id}">مٹائیں</button></span></div><span style="font-size:13px;white-space:pre-line">${esc(h.text)}</span></div>`).join('') || '<div class="empty">ابھی کوئی ہوم ورک نہیں</div>'}</div></div>`;
+  <div style="display:flex;flex-direction:column;gap:8px">${list.map(h => `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:14px">${esc(h.subject)}</b><span class="note num">${fmtD(h.date)} ${role() === 'admin' ? `<button class="chip" data-act="delHw" data-id="${h.id}">مٹائیں</button>` : ''}</span></div><span style="font-size:13px;white-space:pre-line">${esc(h.text)}</span></div>`).join('') || '<div class="empty">ابھی کوئی ہوم ورک نہیں</div>'}</div></div>`;
 },
 async marks() {
   if (!classes().length) { head('نمبر'); return noClass(); }
@@ -763,17 +819,17 @@ async accounts() {
     ${x.categories.length ? `<table><tr><th>خرچ کی قسم</th><th>رقم</th></tr>${x.categories.map(c => `<tr><td>${esc(c.category)}</td><td>${rs(c.amt)}</td></tr>`).join('')}</table>` : ''}</div>
     <button class="btn o sm noprint" data-act="print">${icon('print')} رپورٹ پرنٹ</button>`;
   } else if (tab === 'inc') {
-    const m = P.m || me.months[0], list = await GET('/api/incomes?month=' + m);
-    h += chips(me.months.map(x => [x, mName(x)]), m, 'fM') + `<form id="incf" class="card" style="gap:8px"><b style="font-size:14px">فیس کے علاوہ آمدنی</b>
-    <div class="grid2"><label class="f">قسم<select name="category">${INC_CAT.map(c => `<option>${c}</option>`).join('')}</select></label><label class="f">رقم<input name="amount" type="number" min="1" required class="num"></label></div>
-    <div class="grid2"><label class="f">تاریخ<input name="date" type="date" class="num" value="${today()}" max="${today()}"></label><label class="f">تفصیل<input name="note" placeholder="مثلاً علی حسن کا داخلہ"></label></div><button class="btn sm" type="submit">درج کریں</button></form>
-    ${list.map(x => `<div class="row"><span class="t"><b>${esc(x.category)} · <span class="num">${rs(x.amount)}</span></b><span>${fmtD(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</span></span><button class="chip" data-act="delInc" data-id="${x.id}">${armed === 'di' + x.id ? 'یقین ہے؟' : 'مٹائیں'}</button></div>`).join('') || '<div class="empty">اس مہینے کوئی دیگر آمدنی نہیں</div>'}`;
+    const m = P.m || me.months[0], list = await GET('/api/incomes?month=' + m), E = P.ie ? list.find(x => x.id == P.ie) : null;
+    h += chips(me.months.map(x => [x, mName(x)]), m, 'fM') + `<form id="incf" class="card" style="gap:8px"${E ? ` data-id="${E.id}"` : ''}><b style="font-size:14px">${E ? 'آمدنی بدلیں' : 'فیس کے علاوہ آمدنی'}</b>
+    <div class="grid2"><label class="f">قسم<select name="category">${[...new Set([...(E ? [E.category] : []), ...INC_CAT])].map(c => `<option${E && E.category === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><label class="f">رقم<input name="amount" type="number" min="1" required class="num" value="${E ? E.amount : ''}"></label></div>
+    <div class="grid2"><label class="f">تاریخ<input name="date" type="date" class="num" value="${E ? E.date : today()}" max="${today()}"></label><label class="f">تفصیل<input name="note" placeholder="مثلاً علی حسن کا داخلہ" value="${E ? esc(E.note) : ''}"></label></div><div class="grid2"><button class="btn sm" type="submit">${E ? 'محفوظ کریں' : 'درج کریں'}</button>${E ? '<button class="btn o sm" type="button" data-act="editRec" data-v="ie" data-id="">منسوخ</button>' : ''}</div></form>
+    ${list.map(x => `<div class="row"><span class="t"><b>${esc(x.category)} · <span class="num">${rs(x.amount)}</span></b><span>${fmtD(x.date)}${x.note ? ' · ' + esc(x.note) : ''}</span></span>${role() === 'admin' ? `<span style="display:flex;gap:6px"><button class="chip" data-act="editRec" data-v="ie" data-id="${x.id}">بدلیں</button><button class="chip" data-act="delInc" data-id="${x.id}">${armed === 'di' + x.id ? 'یقین ہے؟' : 'مٹائیں'}</button></span>` : ''}</div>`).join('') || '<div class="empty">اس مہینے کوئی دیگر آمدنی نہیں</div>'}`;
   } else {
     const m = P.m || me.months[0], x = await GET('/api/salaries?month=' + m);
     const paid = x.staff.filter(r => r.paid_id), unpaid = x.staff.filter(r => !r.paid_id);
     h += chips(me.months.map(z => [z, mName(z)]), m, 'fM') + `<div class="grid3">${stat('کل تنخواہیں', rs(x.staff.reduce((a, r) => a + (r.salary || 0), 0)))}${stat('ادا', rs(paid.reduce((a, r) => a + r.paid_amount, 0)), 'var(--good)')}${stat('باقی', unpaid.length + ' افراد', unpaid.length ? 'var(--bad)' : 'var(--good)')}</div>
     ${x.staff.map(r => `<div class="row"><span class="t"><b>${esc(r.name)} <span class="note">· ${r.role === 'accountant' ? 'اکاؤنٹنٹ' : 'ٹیچر'}</span></b><span>تنخواہ ${rs(r.salary)} · اس مہینے ${r.absents} غیر حاضریاں</span></span>
-     ${r.paid_id ? `<span style="display:flex;gap:6px;align-items:center"><span class="pill ok">ادا ${fmtD(r.paid_date)} · ${rs(r.paid_amount)}</span><button class="chip" data-act="unpaySal" data-id="${r.paid_id}">واپس</button></span>` : `<span style="display:flex;gap:6px;align-items:center"><input id="sal_${r.id}" type="number" class="num" value="${r.salary || ''}" style="width:96px;min-height:36px" aria-label="رقم"><button class="chip" data-act="paySal" data-id="${r.id}">ادا کریں</button></span>`}</div>`).join('') || '<div class="empty">پہلے "اساتذہ اور عملہ" میں عملہ اور ان کی تنخواہ درج کریں</div>'}
+     ${r.paid_id ? `<span style="display:flex;gap:6px;align-items:center"><span class="pill ok">ادا ${fmtD(r.paid_date)} · ${rs(r.paid_amount)}</span>${role() === 'admin' ? `<button class="chip" data-act="unpaySal" data-id="${r.paid_id}">واپس</button>` : ''}</span>` : `<span style="display:flex;gap:6px;align-items:center"><input id="sal_${r.id}" type="number" class="num" value="${r.salary || ''}" style="width:96px;min-height:36px" aria-label="رقم"><button class="chip" data-act="paySal" data-id="${r.id}">ادا کریں</button></span>`}</div>`).join('') || '<div class="empty">پہلے "اساتذہ اور عملہ" میں عملہ اور ان کی تنخواہ درج کریں</div>'}
     <div class="note">ادائیگی خود "اخراجات" میں تنخواہ کے طور پر درج ہو جاتی ہے۔</div>`;
   }
   return h;
@@ -797,11 +853,22 @@ async reports() {
     h += chips(TESTS.map(t => [t, t]), tn, 'tn') + (x.subjects.length ? `<div class="grid3">${stat('کلاس اوسط', avg == null ? '—' : avg + '%')}${stat('پاس (50%+)', done.filter(r => r.pct >= 50).length + '/' + done.length, 'var(--good)')}${stat('فیل', done.filter(r => r.pct < 50).length, 'var(--bad)')}</div>
     <div style="overflow-x:auto">${paperHead(`رزلٹ شیٹ — ${clsName(c)} — ${tn}`)}<table style="font-size:12px"><tr><th>پوزیشن</th><th>نام</th>${x.subjects.map(sb => `<th>${esc(sb.subject)} (${sb.total})</th>`).join('')}<th>کل</th><th>%</th><th>گریڈ</th></tr>
     ${[...x.rows].sort((a, b) => (a.pos || 999) - (b.pos || 999)).map(r => `<tr><td>${r.pos ?? '—'}</td><td style="white-space:nowrap">${esc(r.name)}</td>${x.subjects.map(sb => `<td>${r.marks[sb.subject] ?? '—'}</td>`).join('')}<td>${r.tot ? r.got + '/' + r.tot : '—'}</td><td>${r.pct ?? '—'}</td><td>${r.pct != null ? grade(r.pct) : '—'}</td></tr>`).join('')}</table>
-    <div class="sign"><span>کلاس ٹیچر</span><span>پرنسپل</span></div></div></div><button class="btn o sm noprint" data-act="print">${icon('print')} رزلٹ شیٹ پرنٹ</button>` : '<div class="empty">اس امتحان کے نمبر ابھی درج نہیں ہوئے</div>');
+    <div class="sign"><span>کلاس ٹیچر</span><span>پرنسپل</span></div></div></div><div class="grid2 noprint"><button class="btn sm" data-act="openPrint" data-v="classCards">${icon('award')} ہر طالب علم کا الگ رزلٹ کارڈ</button><button class="btn o sm" data-act="print">${icon('print')} رزلٹ شیٹ پرنٹ</button></div>` : '<div class="empty">اس امتحان کے نمبر ابھی درج نہیں ہوئے</div>');
   } else {
     h += `<div class="tiles"><button class="tile" data-act="printList" data-v="challans">${icon('cash')}فیس چالان</button><button class="tile" data-act="printList" data-v="idCards">${icon('idcard')}اسٹوڈنٹ کارڈ</button></div><span class="note">کلاس اوپر سے چنیں۔ سرٹیفکیٹ کے لیے طالب علم کا پروفائل کھولیں۔</span>`;
   }
   return h;
+},
+async classCards() {
+  const c = curCls(), tn = P.tn || S.tn || TESTS[0];
+  head('رزلٹ کارڈ', `${clsName(c)} · ${tn}`);
+  const x = await GET(`/api/results/class?class_id=${c}&name=${encodeURIComponent(tn)}`);
+  const cards = x.rows.filter(r => r.tot).sort((a, b) => (a.roll ?? 999) - (b.roll ?? 999) || a.name.localeCompare(b.name)).map(r => reportPaper(
+    { ...r, class_name: clsName(c), positions: { [tn]: r.pos } }, tn,
+    x.subjects.filter(sb => r.marks[sb.subject] != null).map(sb => ({ subject: sb.subject, total: sb.total, marks: r.marks[sb.subject] }))));
+  return `<div class="noprint">${clsChips(c)}${chips(TESTS.map(t => [t, t]), tn, 'tn')}</div>
+  <div class="noprint grid2"><button class="btn" data-act="print">${icon('print')} سب کارڈ پرنٹ (${cards.length})</button><button class="btn o" data-go="reports">واپس</button></div>
+  <div class="note noprint">ہر طالب علم کا کارڈ الگ صفحے پر چھپے گا۔</div>${cards.join('') || '<div class="empty">اس امتحان کے نمبر ابھی درج نہیں ہوئے</div>'}`;
 },
 async challans() {
   const c = P.c || curCls(), m = P.m || me.months[0];
@@ -837,11 +904,11 @@ cert() {
 
 function reportPaper(s, tn, rows) {
   const got = rows.reduce((a, r) => a + r.marks, 0), tot = rows.reduce((a, r) => a + r.total, 0), pct = tot ? Math.round(got / tot * 100) : 0;
-  return `<div class="paper">${logoImg(64, 'display:block;margin:0 auto 6px')}<h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>رزلٹ کارڈ — ${esc(tn)}</b></div>
+  return `<div class="paper rcard">${logoImg(64, 'display:block;margin:0 auto 6px')}<h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>رزلٹ کارڈ — ${esc(tn)}</b></div>
   <table><tr><th>نام</th><td>${esc(s.name)}</td><th>کلاس</th><td>${esc(s.class_name)}</td></tr><tr><th>والد</th><td>${esc(s.father)}</td><th>رول نمبر</th><td>${esc(s.roll ?? '')}</td></tr></table>
   <table><tr><th>مضمون</th><th>کل نمبر</th><th>حاصل</th><th>گریڈ</th></tr>${rows.map(r => `<tr><td>${esc(r.subject)}</td><td>${r.total}</td><td>${r.marks}</td><td>${grade(r.marks / r.total * 100)}</td></tr>`).join('')}
   <tr><th>کل</th><th>${tot}</th><th>${got}</th><th>${grade(pct)}</th></tr></table>
-  <table><tr><th>فیصد</th><td>${pct}%</td><th>کلاس پوزیشن</th><td>${s.positions[tn] ?? '—'}</td></tr><tr><th>حاضری (اس مہینے)</th><td colspan="3">${s.attendance.present} / ${s.attendance.total}</td></tr>${s.comment ? `<tr><th>ٹیچر کا تبصرہ</th><td colspan="3">${esc(s.comment)}</td></tr>` : ''}</table>
+  <table><tr><th>فیصد</th><td>${pct}%</td><th>کلاس پوزیشن</th><td>${s.positions[tn] ?? '—'}</td></tr><tr><th>نتیجہ</th><td colspan="3"><b>${pct >= 50 ? 'پاس' : 'فیل'}</b></td></tr>${s.attendance ? `<tr><th>حاضری (اس مہینے)</th><td colspan="3">${s.attendance.present} / ${s.attendance.total}</td></tr>` : ''}${s.comment ? `<tr><th>ٹیچر کا تبصرہ</th><td colspan="3">${esc(s.comment)}</td></tr>` : ''}</table>
   <div class="sign"><span>دستخط کلاس ٹیچر</span><span>دستخط پرنسپل</span><span>دستخط والدین</span></div></div>`;
 }
 function latestPct(k) {
@@ -855,12 +922,24 @@ async function kid() {
 const noKid = () => (head('زاہی اسکول'), '<div class="empty">اس نمبر پر کوئی طالب علم درج نہیں۔ اسکول سے رابطہ کریں۔</div>');
 const kidChips = k => S.parent.length > 1 ? chips(S.parent.map(x => [x.id, x.name]), k.id, 'kid') : '';
 function resultText(s, tn) {
-  const rows = s.results.filter(r => r.name === tn && r.marks != null);
-  const got = rows.reduce((a, r) => a + r.marks, 0), tot = rows.reduce((a, r) => a + r.total, 0);
-  return `${school()}\n${tn} — ${s.name} (${s.class_name})\n` + rows.map(r => `${r.subject}: ${r.marks}/${r.total}`).join('\n') + `\nکل: ${got}/${tot}${tot ? ` (${Math.round(got / tot * 100)}%)` : ''}\nکلاس پوزیشن: ${s.positions[tn] ?? '—'}${s.comment ? '\nٹیچر کا تبصرہ: ' + s.comment : ''}`;
+  const rows = s.results.filter(r => r.name === tn && r.marks != null), en = msgLang() === 'en';
+  const got = rows.reduce((a, r) => a + r.marks, 0), tot = rows.reduce((a, r) => a + r.total, 0), pct = tot ? Math.round(got / tot * 100) : null;
+  const t = `${school()}\n${tn} — ${s.name} (${s.class_name})\n` + rows.map(r => `${r.subject}: ${r.marks}/${r.total}`).join('\n')
+    + `\n${en ? 'Total' : 'کل'}: ${got}/${tot}${pct != null ? ` (${pct}%)` : ''}\n${en ? 'Class position' : 'کلاس پوزیشن'}: ${s.positions[tn] ?? '—'}${s.comment ? `\n${en ? "Teacher's remarks" : 'ٹیچر کا تبصرہ'}: ${s.comment}` : ''}`;
+  return en ? trText(t) : urLines(t);
 }
-function loginMsg(s, pin) { return `السلام علیکم ${s.father} صاحب،\n${school()} کی ایپ میں ${s.name} کی حاضری، ہوم ورک، فیس اور رزلٹ دیکھیں۔\nلنک: ${location.origin}\nموبائل نمبر: ${s.phone}\nPIN: ${pin}${sig()}`; }
-async function loadMe() { me = await GET('/api/me'); applyColor(); }
+function loginMsg(s, pin) { return msg('parentLogin', { ...s, pin }); }
+const MENU0 = JSON.parse(JSON.stringify(MENU)), BOTTOM0 = JSON.parse(JSON.stringify(BOTTOM)), HOME0 = { ...HOME };
+const can = k => role() === 'admin' || (me?.user?.perms ? me.user.perms.includes(k) : false);
+async function loadMe() {
+  me = await GET('/api/me'); applyColor();
+  Object.assign(MENU, JSON.parse(JSON.stringify(MENU0))); Object.assign(BOTTOM, JSON.parse(JSON.stringify(BOTTOM0))); Object.assign(HOME, HOME0);
+  const r = role(), pm = me.user.perms;
+  if (pm && (r === 'teacher' || r === 'accountant')) { // admin chose this user's modules
+    const L = MENU0.admin.filter(k => pm.includes(k));
+    MENU[r] = [...L, 'password']; BOTTOM[r] = [...L.slice(0, 4), 'menu']; HOME[r] = L[0] || 'password';
+  }
+}
 async function busy(b, fn) {
   if (b) b.classList.add('spin');
   try { await fn(); } catch (e) { toast(e.message); } finally { if (b) b.classList.remove('spin'); }
@@ -878,19 +957,21 @@ document.addEventListener('click', e => {
   busy(b, async () => {
     switch (a) {
       case 'retry': render(); break;
+      case 'install': await doInstall(); break;
+      case 'iosClose': document.getElementById('iosInst').hidden = true; break;
       case 'lang': setLang(LANG === 'en' ? 'ur' : 'en'); break;
       case 'logout': await logout(); break;
       case 'theme': { const r = document.documentElement, cur = r.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); r.dataset.theme = cur === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('zs_theme', r.dataset.theme); } catch (err) {} break; }
       case 'print': window.print(); break;
-      case 'cls': if (P.edit) collectTT(); P = { ...P, c: +v, data: null, rows: null, edit: false }; S.c = +v; render(); break;
-      case 'attFor': S.c = +v; go('att'); break;
+      case 'cls': if (P.edit) collectTT(); P = { ...P, c: +v, data: null, rows: null, edit: false }; setCls(v); render(); break;
+      case 'attFor': setCls(v); go('att'); break;
       case 'tn': P.tn = v; S.tn = v; render(); break;
       case 'subj': P.s = v; S.s = v; render(); break;
       case 'day': if (P.edit) collectTT(); P.day = +v; render(); break;
       case 'kid': S.kid = +v; render(); break;
       case 'fM': P.m = v; render(); break;
       case 'fF': P.f = v; render(); break;
-      case 'fC': P.fc = v; render(); break;
+      case 'fC': P.fc = v; S.fc = v; if (v !== 'all') setCls(v); render(); break;
       case 'tab': P.tab = v; render(); break;
       case 'st': P.st = v; render(); break;
       case 'open': P.open = v; render(); break;
@@ -900,7 +981,7 @@ document.addEventListener('click', e => {
       case 'editStu': go('stuForm', { id }); break;
       case 'stuView': go('stuView', { id }); break;
       case 'openPrint': go(v, { tn: S.tn }); break;
-      case 'resetPin': { const r = await POST(`/api/students/${id}/pin`); P.pin = r.pin; render(); break; }
+      case 'resetPin': { const pin = v === 'adm' ? '' : (document.getElementById('pinIn')?.value || '').trim(); if (v !== 'adm' && !/^\d{4,12}$/.test(pin)) { toast('PIN صرف ہندسے، 4 سے 12 تک'); break; } const r = await POST(`/api/students/${id}/pin`, { pin }); P.pin = r.pin; P.sib = false; toast('نیا PIN لگ گیا'); render(); break; }
       case 'delStu': if (twoTap('ds')) { await DEL('/api/students/' + id); toast('طالب علم خارج'); go('students'); } break;
       case 'backupNow': if (DESK) await dailyBackup(true); else { const r = await fetchRetry('/api/backup', { headers: { authorization: 'Bearer ' + token } }, 2); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `${me.school.slug || 'school-' + me.school.id}-${today()}.json`; a.click(); toast('بیک اپ فائل ڈاؤن لوڈ ہو گئی'); } break;
       case 'doRestore': if (twoTap('rs')) { armed = ''; await restoreRun(); } break;
@@ -911,6 +992,7 @@ document.addEventListener('click', e => {
       case 'delAnn': if (twoTap('da' + id)) { await DEL('/api/announcements/' + id); armed = ''; toast('اعلان مٹا دیا'); render(); } break;
       case 'delT': if (twoTap('dt' + id)) { await DEL('/api/teachers/' + id); armed = ''; toast('ٹیچر ہٹا دیا'); render(); } break;
       case 'delCls': if (twoTap('dc' + id)) { await DEL('/api/classes/' + id); armed = ''; await loadMe(); toast('کلاس مٹا دی'); render(); } break;
+      case 'editRec': P[v] = id ? +id : null; render(); scrollTo(0, 0); break;
       case 'delExp': if (twoTap('de' + id)) { await DEL('/api/expenses/' + id); armed = ''; toast('خرچ مٹا دیا'); render(); } break;
       case 'delHw': await DEL('/api/homework/' + id); toast('مٹا دیا'); render(); break;
       case 'mark': P.draft[id] = b.dataset.k; P.saved = false; render(); break;
@@ -927,7 +1009,8 @@ document.addEventListener('click', e => {
       case 'ttAdd': { collectTT(); const day = curDay(); const n = P.rows.filter(r => r.day == day).length; P.rows.push({ day, period: n + 1, subject: '', teacher: '', time: '' }); render(); break; }
       case 'ttCopy': { collectTT(); const src = P.rows.filter(r => r.day == curDay()); P.rows = [1, 2, 3, 4, 5, 6].flatMap(d => src.map(r => ({ ...r, day: d }))); toast('سب دنوں پر لگا دیا — محفوظ کرنا نہ بھولیں'); render(); break; }
       case 'ttSave': collectTT(); await POST('/api/timetable', { class_id: curCls(), rows: P.rows.filter(r => String(r.subject).trim()) }); P.rows = null; P.edit = false; toast('ٹائم ٹیبل محفوظ'); render(); break;
-      case 'tPass': { const r = await POST(`/api/teachers/${id}/password`); P.pass = r.password; P.tphone = b.dataset.p; toast('نیا پاس ورڈ بن گیا'); render(); break; }
+      case 'tEdit': P.ed = id ? +id : null; P.pass = null; render(); scrollTo(0, 0); break;
+      case 'tPass': { const r = await POST(`/api/teachers/${id}/password`); P.pass = r.password; P.tphone = b.dataset.p; P.tname = b.dataset.n; toast('نیا پاس ورڈ بن گیا'); render(); break; }
       case 'acTab': P.tab = v; render(); break;
       case 'rpTab': P.tab = v; render(); break;
       case 'delInc': if (twoTap('di' + id)) { await DEL('/api/incomes/' + id); armed = ''; toast('مٹا دیا'); render(); } break;
@@ -947,6 +1030,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', async e => {
   if (e.target.id === 'attDate') { P.date = e.target.value; P.data = null; render(); }
   if (e.target.id === 'acDate') { P.date = e.target.value; render(); }
+  if (e.target.id === 'tRole') { const d = DEF_PERMS[e.target.value]; e.target.form.querySelectorAll('[name=perm]').forEach(x => { x.checked = d.includes(x.value); }); return; }
   if (e.target.id === 'restoreIn' && e.target.files[0]) {
     try {
       const b = JSON.parse(await e.target.files[0].text());
@@ -970,25 +1054,50 @@ document.addEventListener('submit', e => {
       case 'ssf': await POST('/api/setup-super', v); toast('سپر ایڈمن بن گیا — اب لاگ ان کریں'); go('login'); break;
       case 'scf': await POST('/api/super/schools', v); toast('نیا اسکول بن گیا'); P.box = `اسکول بن گیا۔ ایڈمن لاگ ان: ${esc(v.phone)} / ${esc(v.password)}${v.slug ? ` · لنک: ${esc(v.slug)}.zahi.pk (Cloudflare میں جوڑنا ہوگا)` : ' · لنک: school.zahi.pk'}`; render(); break;
       case 'slugf': await POST('/api/super/schools/' + f.dataset.id, { slug: v.slug }); toast('لنک محفوظ'); render(); break;
-      case 'incf': await POST('/api/incomes', v); toast('آمدنی درج ہو گئی'); render(); break;
+      case 'incf': await POST('/api/incomes', { ...v, id: f.dataset.id ? +f.dataset.id : undefined }); toast(f.dataset.id ? 'محفوظ ہو گیا' : 'آمدنی درج ہو گئی'); P.ie = null; render(); break;
       case 'lf': { const r = await POST('/api/login', v); setToken(r.token); if (DESK) cacheClear(); await loadMe(); dailyBackup(); warmCache(); S = {}; go(HOME[role()]); refreshBadges(); break; }
       case 'suf': await POST('/api/setup', v); toast('اسکول بن گیا — اب لاگ ان کریں'); go('login'); break;
-      case 'stf': { const r = await POST('/api/students', { ...v, id: P.id ? +P.id : undefined, class_id: +v.class_id }); toast('محفوظ ہو گیا'); S.c = +v.class_id; go('stuView', { id: r.id, pin: r.pin }); break; }
+      case 'stf': { const r = await POST('/api/students', { ...v, id: P.id ? +P.id : undefined, class_id: +v.class_id }); toast('محفوظ ہو گیا'); setCls(v.class_id); go('stuView', { id: r.id, pin: r.pin, sib: r.sibling }); break; }
       case 'cmf': await POST(`/api/students/${P.id}/comment`, v); toast('تبصرہ محفوظ'); break;
       case 'anf': await POST('/api/announcements', { text: v.text, class_id: v.class_id ? +v.class_id : null }); toast('اعلان بھیج دیا'); render(); break;
       case 'hwf': await POST('/api/homework', { ...v, class_id: curCls() }); toast('ہوم ورک بھیج دیا'); render(); break;
-      case 'tf': { const r = await POST('/api/teachers', v); P.pass = r.password; P.tphone = v.phone; toast('ٹیچر کا اکاؤنٹ بن گیا'); render(); break; }
-      case 'clf': { const r = await POST('/api/classes', v); await loadMe(); S.c = r.id; toast('کلاس شامل'); render(); break; }
+      case 'tf': { const r = await POST('/api/teachers', { ...v, perms: [...f.querySelectorAll('[name=perm]:checked')].map(x => x.value) }); P.pass = r.password; P.tphone = v.phone; P.tname = v.name; toast('صارف بن گیا'); render(); break; }
+      case 'tef': { await POST('/api/teachers/' + f.dataset.id, { ...v, perms: [...f.querySelectorAll('[name=perm]:checked')].map(x => x.value) }); if (v.password) { const r = await POST(`/api/teachers/${f.dataset.id}/password`, { password: v.password }); P.pass = r.password; P.tphone = v.phone; P.tname = v.name; } P.ed = null; toast('محفوظ ہو گیا'); render(); break; }
+      case 'clf': { const r = await POST('/api/classes', { ...v, id: f.dataset.id ? +f.dataset.id : undefined }); await loadMe(); S.c = r.id; toast(f.dataset.id ? 'نام بدل گیا' : 'کلاس شامل'); P.ce = null; render(); break; }
       case 'prf': { if (armed !== 'pr') { armed = 'pr'; btn.textContent = 'یقین ہے؟ دوبارہ دبائیں'; return; } armed = ''; const r = await POST('/api/promote', { from: +v.from, to: +v.to }); toast(`${r.moved} طلبہ آگے بھیج دیے`); render(); break; }
       case 'sf': await POST('/api/school', { ...v, color: P.color || me.school.color, ...(P.logo !== undefined ? { logo: P.logo } : {}) }); await loadMe(); P.logo = undefined; toast('محفوظ'); render(); break;
       case 'pwf': await POST('/api/password', v); toast('پاس ورڈ بدل گیا'); go(HOME[role()]); break;
-      case 'exf': await POST('/api/expenses', v); toast('خرچ درج ہو گیا'); render(); break;
+      case 'exf': await POST('/api/expenses', { ...v, id: f.dataset.id ? +f.dataset.id : undefined }); toast(f.dataset.id ? 'محفوظ ہو گیا' : 'خرچ درج ہو گیا'); P.ee = null; render(); break;
       case 'lvf': { const k = await kid(); await POST('/api/leaves', { ...v, student_id: k.id }); toast('درخواست بھیج دی'); render(); break; }
       case 'msf': { const k = await kid(); await POST('/api/messages', { ...v, student_id: k.id }); toast('پیغام بھیج دیا'); render(); break; }
     }
   });
 });
 
+// ---- Install as an app (home-screen icon) ----
+// Android/Chrome: the browser's own install prompt. iPhone/iPad: Apple allows no button, so we show the 2 steps.
+let instEvt = null;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const canInstall = () => !DESK && !isStandalone() && (!!instEvt || isIOS);
+function instUI() { const b = document.getElementById('inBtn'); if (b) b.hidden = !canInstall(); document.querySelectorAll('.instCard').forEach(c => { c.hidden = !canInstall(); }); }
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; instUI(); });
+window.addEventListener('appinstalled', () => { instEvt = null; instUI(); toast('ایپ انسٹال ہو گئی — ہوم اسکرین پر Zahi School کا آئیکن دیکھیں'); });
+async function doInstall() {
+  if (instEvt) { instEvt.prompt(); const r = await instEvt.userChoice; if (r.outcome === 'accepted') instEvt = null; instUI(); return; }
+  if (isIOS) {
+    let m = document.getElementById('iosInst');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'iosInst'; m.className = 'modal';
+      m.innerHTML = `<div class="card" style="gap:10px;max-width:380px"><b style="font-size:16px">آئی فون پر ایپ انسٹال کریں</b>
+      <div>1۔ نیچے Safari میں <b>Share</b> کا نشان دبائیں <span style="font-size:20px">⬆︎</span> (چوکور ڈبہ جس سے تیر اوپر نکل رہا ہے)</div>
+      <div>2۔ نیچے سکرول کر کے <b>Add to Home Screen</b> دبائیں</div><div>3۔ اوپر <b>Add</b> دبائیں — ہوم اسکرین پر Zahi School کا آئیکن بن جائے گا</div>
+      <span class="note">یہ صرف Safari میں ہوتا ہے۔ اگر Chrome میں کھولا ہے تو لنک Safari میں کھولیں۔</span><button class="btn sm" data-act="iosClose">ٹھیک ہے</button></div>`;
+      document.body.appendChild(m);
+    }
+    m.hidden = false;
+  }
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(r => r.update()).catch(() => {});
 // Always run the newest version: if the server has a newer one, drop old saved app files and reload once.
 (async () => {
