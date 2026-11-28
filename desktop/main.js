@@ -13,17 +13,25 @@ const BACKUP_URL = 'https://zahi-school.sajji007.workers.dev';
 const ALLOWED = /^https:\/\/(([a-z0-9-]+\.)?zahi\.pk|zahi-school\.sajji007\.workers\.dev)(\/|$)/i;
 // Some internet lines block zahi.pk now and then. The program then uses the same server through its
 // second address (workers.dev). Same data, same logins; only the address differs.
-async function probe(base, tries = 2) {
+async function probe(base, tries = 1, ms = 3000) {
   for (let i = 0; i < tries; i++) {
-    try { const r = await Promise.race([net.fetch(base + '/version.json?p=' + Date.now(), { cache: 'no-store' }), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 7000))]); if (r.ok) return true; } catch {}
+    try { const r = await Promise.race([net.fetch(base + '/version.json?p=' + Date.now(), { cache: 'no-store' }), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), ms))]); if (r.ok) return true; } catch {}
   }
   return false;
 }
+// Fast start: the address that worked last time is tried first (2.5 s). Otherwise all addresses are
+// tried at the same time and the first to answer wins. After 3 s the app opens anyway from the
+// copy saved on the laptop (offline mode), so the window never waits long.
 async function pickServer() {
-  const main = homeUrl();
-  if (await probe(main)) return main;
-  if (await probe(BACKUP_URL)) return BACKUP_URL;
-  return main; // nothing reachable: open the saved copy (offline mode)
+  const c = loadCfg(), main = homeUrl(), last = c.last && ALLOWED.test(c.last) ? c.last : null;
+  if (last && await probe(last, 1, 2500)) return last;
+  const cands = [...new Set([main, BACKUP_URL])];
+  const won = await new Promise(res => {
+    let left = cands.length; const t = setTimeout(() => res(null), 3000);
+    cands.forEach(u => probe(u, 1, 3000).then(ok => { if (ok) { clearTimeout(t); res(u); } else if (--left === 0) { clearTimeout(t); res(null); } }));
+  });
+  if (won) { saveCfg({ ...loadCfg(), last: won }); return won; }
+  return last || main;
 }
 let current = null;
 
@@ -69,6 +77,7 @@ function open() {
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') },
   });
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  setTimeout(() => { if (!win.isVisible()) { win.maximize(); win.show(); } }, 1500);
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!ALLOWED.test(url) && !url.startsWith('file:')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
   // A failed first load (Wi-Fi still connecting after wake-up, a slow line) is retried a few times before the offline page.
@@ -83,13 +92,13 @@ function open() {
 // Every minute: if the address in use stops answering and the other one works, move to it.
 setInterval(async () => {
   if (!win || !current) return;
-  if (await probe(current, 2)) return;
+  if (await probe(current, 2, 5000)) return;
   const other = current === BACKUP_URL ? homeUrl() : BACKUP_URL;
-  if (await probe(other, 1)) { current = other; win.loadURL(other); }
+  if (await probe(other, 1, 5000)) { current = other; saveCfg({ ...loadCfg(), last: other }); win.loadURL(other); }
 }, 60000);
 
 const links = [['school.zahi.pk (سب اسکول)', 'https://school.zahi.pk'], ['apex.zahi.pk', 'https://apex.zahi.pk']];
-const useBackup = () => { current = BACKUP_URL; win.loadURL(BACKUP_URL); };
+const useBackup = () => { current = BACKUP_URL; saveCfg({ ...loadCfg(), last: BACKUP_URL }); win.loadURL(BACKUP_URL); };
 function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Zahi School', submenu: [
@@ -101,7 +110,7 @@ function menu() {
       { label: 'Open backup folder', click: () => { fs.mkdirSync(backupDir(), { recursive: true }); shell.openPath(backupDir()); } },
       { type: 'separator' },
       { label: 'Use backup server (if zahi.pk is blocked)', click: () => useBackup() },
-      { label: 'School link', submenu: links.map(([t, u]) => ({ label: t, type: 'radio', checked: homeUrl() === u, click: () => { saveCfg({ ...loadCfg(), url: u }); win.loadURL(u); } })) },
+      { label: 'School link', submenu: links.map(([t, u]) => ({ label: t, type: 'radio', checked: homeUrl() === u, click: () => { saveCfg({ ...loadCfg(), url: u, last: u }); current = u; win.loadURL(u); } })) },
       { type: 'separator' },
       { label: 'Exit', role: 'quit' },
     ] },

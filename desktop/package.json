@@ -1,7 +1,7 @@
 {
   "name": "zahi-school-desktop",
   "productName": "Zahi School",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Zahi School — school management (desktop)",
   "author": "Zahi Apps",
   "main": "main.js",

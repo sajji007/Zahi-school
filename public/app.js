@@ -1,4 +1,4 @@
-const APP_VERSION = '5.4';
+const APP_VERSION = '5.5';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -364,7 +364,7 @@ function go(v, p = {}) { view = v; P = p; armed = ''; render(); window.scrollTo(
 let rid = 0;
 async function render() {
   const my = ++rid;
-  if (!me && !['login', 'setup'].includes(view)) view = 'login';
+  if (!me && !['login', 'setup', 'setupSuper'].includes(view)) view = 'login';
   navR();
   try {
     const h = await V[view]();
