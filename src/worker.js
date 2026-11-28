@@ -74,10 +74,13 @@ async function hostSchool(db, url) {
 }
 // *.zahi.pk is routed to this worker so a new school's link works as soon as the super admin types it.
 // Any other subdomain (www, the products site, future work) is passed through untouched.
+const NOT_FOUND_PAGE = `<!DOCTYPE html><html lang="ur" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zahi School</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F1F5F9;font:17px/1.9 system-ui,'Segoe UI',sans-serif;color:#0F172A;text-align:center;padding:20px}a{display:inline-block;margin-top:12px;padding:10px 22px;border-radius:10px;background:#1D4ED8;color:#fff;text-decoration:none}</style></head>
+<body><div><h1 style="font-size:22px">یہ لنک کسی اسکول کا نہیں ہے</h1><p>This link does not belong to any school.<br>اپنے اسکول کا درست لنک استعمال کریں، یا یہاں سے لاگ ان کریں:</p><a href="https://school.zahi.pk">school.zahi.pk</a></div></body></html>`;
 const slugCache = new Map();
 async function isSchoolSlug(db, sub) {
   const c = slugCache.get(sub);
-  if (c && c.t > Date.now() - 60000) return c.v;
+  if (c && c.t > Date.now() - (c.v ? 60000 : 10000)) return c.v;
   let v = false;
   try { v = !!(await db.prepare('SELECT id FROM schools WHERE slug = ?').bind(sub).first()); } catch (e) { v = sub === 'apex'; }
   slugCache.set(sub, { v, t: Date.now() });
@@ -904,7 +907,12 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const sub = url.hostname.split('.')[0].toLowerCase();
-    if (url.hostname.endsWith('.zahi.pk') && !SHARED_HOSTS.has(sub) && !(await isSchoolSlug(env.DB, sub))) return fetch(req);
+    // On *.zahi.pk only school.zahi.pk and links made in super admin open Zahi School.
+    // Anything else goes to its own site if it has one (www, products), otherwise a "no such school" page.
+    if (url.hostname.endsWith('.zahi.pk') && sub !== 'school' && !(await isSchoolSlug(env.DB, sub))) {
+      try { const r = await fetch(req); if (r.status < 520) return r; } catch (e) {}
+      return new Response(NOT_FOUND_PAGE, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     if (url.pathname === '/.well-known/assetlinks.json') return new Response(ASSETLINKS, { headers: { 'content-type': 'application/json' } });
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     const db = env.DB;
