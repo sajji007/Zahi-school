@@ -11,7 +11,7 @@
     "appId": "pk.zahi.school.desktop",
     "productName": "Zahi School",
     "directories": { "buildResources": "build", "output": "dist" },
-    "files": ["main.js", "preload.js", "offline.html", "build/icon.png"],
+    "files": ["main.js", "preload.js", "offline.html", "loading.html", "build/icon.png"],
     "win": { "icon": "build/icon.ico", "artifactName": "ZahiSchool-Setup-${version}.${ext}" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Zahi School" },
     "portable": { "artifactName": "ZahiSchool-portable.exe" }

@@ -76,7 +76,7 @@ function open() {
     icon: path.join(__dirname, 'build', 'icon.png'), backgroundColor: '#F2F4F8', show: false,
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') },
   });
-  win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  win.once('ready-to-show', () => { if (!win.isVisible()) { win.maximize(); win.show(); } });
   setTimeout(() => { if (!win.isVisible()) { win.maximize(); win.show(); } }, 1500);
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!ALLOWED.test(url) && !url.startsWith('file:')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
@@ -87,6 +87,7 @@ function open() {
     failCount = 0; win.loadFile(path.join(__dirname, 'offline.html'), { query: { to: homeUrl() } });
   });
   win.webContents.on('did-finish-load', () => { if (!win.webContents.getURL().startsWith('file:')) failCount = 0; });
+  win.loadFile(path.join(__dirname, 'loading.html')); // shows at once, while the best address is found (max ~3 s)
   pickServer().then(u => { current = u; win.loadURL(u); });
 }
 // Every minute: if the address in use stops answering and the other one works, move to it.
