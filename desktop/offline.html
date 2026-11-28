@@ -3,4 +3,9 @@
 <body><div><img src="build/icon.png" alt=""><h1 style="font-size:24px">انٹرنیٹ کنکشن نہیں ہے</h1><p>انٹرنیٹ آن کریں، پھر "دوبارہ کوشش کریں" دبائیں۔</p>
 <button id="b">دوبارہ کوشش کریں</button></div>
 <p id="t" style="font-size:14px;color:#64748B">نیٹ آتے ہی خود کھل جائے گا…</p>
-<script>const go=()=>{location.href=new URLSearchParams(location.search).get('to')||'https://school.zahi.pk'};document.getElementById('b').onclick=go;addEventListener('online',go);setInterval(()=>fetch('https://school.zahi.pk/version.json?ping='+Date.now(),{cache:'no-store',mode:'no-cors'}).then(()=>go()).catch(()=>{}),5000)</script></body></html>
+<script>
+const to=new URLSearchParams(location.search).get('to')||'https://school.zahi.pk', bk='https://zahi-school.sajji007.workers.dev';
+const ping=u=>fetch(u+'/version.json?p='+Date.now(),{cache:'no-store',mode:'no-cors'}).then(()=>true,()=>false);
+const tryAll=async()=>{ if(await ping(to)) return location.href=to; if(await ping(bk)) location.href=bk; };
+document.getElementById('b').onclick=tryAll; addEventListener('online',tryAll); setInterval(tryAll,5000);
+</script></body></html>

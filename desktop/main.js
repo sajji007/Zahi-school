@@ -9,7 +9,23 @@ const cfgFile = () => path.join(app.getPath('userData'), 'config.json');
 const loadCfg = () => { try { return JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { return {}; } };
 const saveCfg = c => { try { fs.writeFileSync(cfgFile(), JSON.stringify(c)); } catch {} };
 const homeUrl = () => loadCfg().url || DEFAULT_URL;
-const ALLOWED = /^https:\/\/([a-z0-9-]+\.)?zahi\.pk(\/|$)/i;
+const BACKUP_URL = 'https://zahi-school.sajji007.workers.dev';
+const ALLOWED = /^https:\/\/(([a-z0-9-]+\.)?zahi\.pk|zahi-school\.sajji007\.workers\.dev)(\/|$)/i;
+// Some internet lines block zahi.pk now and then. The program then uses the same server through its
+// second address (workers.dev). Same data, same logins; only the address differs.
+async function probe(base, tries = 2) {
+  for (let i = 0; i < tries; i++) {
+    try { const r = await Promise.race([net.fetch(base + '/version.json?p=' + Date.now(), { cache: 'no-store' }), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 7000))]); if (r.ok) return true; } catch {}
+  }
+  return false;
+}
+async function pickServer() {
+  const main = homeUrl();
+  if (await probe(main)) return main;
+  if (await probe(BACKUP_URL)) return BACKUP_URL;
+  return main; // nothing reachable: open the saved copy (offline mode)
+}
+let current = null;
 
 let win;
 // Some internet lines cut connections by looking at the site name (school.zahi.pk) in the request.
@@ -20,8 +36,8 @@ let failCount = 0;
 // Connection test (Help menu / tapping the orange "offline" bar): shows exactly what fails, e.g.
 // ERR_NAME_NOT_RESOLVED (DNS), ERR_CERT_... (antivirus/clock), ERR_CONNECTION_RESET (blocked by a firewall/ISP).
 async function netTest() {
-  const urls = ['https://school.zahi.pk/version.json', 'https://apex.zahi.pk/version.json', 'https://zahi.pk/', 'https://www.google.com/generate_204', 'https://www.cloudflare.com/cdn-cgi/trace'];
-  const out = [`Zahi School ${app.getVersion()} · ${new Date().toLocaleString()} · online=${net.isOnline()}`];
+  const urls = ['https://school.zahi.pk/version.json', BACKUP_URL + '/version.json', 'https://apex.zahi.pk/version.json', 'https://zahi.pk/', 'https://www.google.com/generate_204', 'https://www.cloudflare.com/cdn-cgi/trace'];
+  const out = [`Zahi School ${app.getVersion()} · ${new Date().toLocaleString()} · using ${current || '-'}`];
   for (const u of urls) {
     const t = Date.now();
     try { const r = await Promise.race([net.fetch(u + (u.includes('?') ? '&' : '?') + 't=' + t, { cache: 'no-store' }), new Promise((_, j) => setTimeout(() => j(new Error('timeout 10s')), 10000))]); out.push(`OK ${r.status} ${Date.now() - t}ms  ${u}`); }
@@ -58,24 +74,33 @@ function open() {
   // A failed first load (Wi-Fi still connecting after wake-up, a slow line) is retried a few times before the offline page.
   win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => {
     if (!isMain || code === -3) return;
-    if (++failCount <= 3) { setTimeout(() => win.loadURL(homeUrl()), 2000 * failCount); return; }
+    if (++failCount <= 3) { setTimeout(async () => { current = await pickServer(); win.loadURL(current); }, 2000 * failCount); return; }
     failCount = 0; win.loadFile(path.join(__dirname, 'offline.html'), { query: { to: homeUrl() } });
   });
   win.webContents.on('did-finish-load', () => { if (!win.webContents.getURL().startsWith('file:')) failCount = 0; });
-  win.loadURL(homeUrl());
+  pickServer().then(u => { current = u; win.loadURL(u); });
 }
+// Every minute: if the address in use stops answering and the other one works, move to it.
+setInterval(async () => {
+  if (!win || !current) return;
+  if (await probe(current, 2)) return;
+  const other = current === BACKUP_URL ? homeUrl() : BACKUP_URL;
+  if (await probe(other, 1)) { current = other; win.loadURL(other); }
+}, 60000);
 
 const links = [['school.zahi.pk (سب اسکول)', 'https://school.zahi.pk'], ['apex.zahi.pk', 'https://apex.zahi.pk']];
+const useBackup = () => { current = BACKUP_URL; win.loadURL(BACKUP_URL); };
 function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Zahi School', submenu: [
-      { label: 'Home', accelerator: 'Alt+Home', click: () => win.loadURL(homeUrl()) },
+      { label: 'Home', accelerator: 'Alt+Home', click: async () => { current = await pickServer(); win.loadURL(current); } },
       { label: 'Reload', accelerator: 'F5', click: () => win.reload() },
       { label: 'Print', accelerator: 'Ctrl+P', click: () => win.webContents.print({ printBackground: true }) },
       { type: 'separator' },
       { label: 'Backup now', accelerator: 'Ctrl+B', click: () => win.webContents.send('backup-now') },
       { label: 'Open backup folder', click: () => { fs.mkdirSync(backupDir(), { recursive: true }); shell.openPath(backupDir()); } },
       { type: 'separator' },
+      { label: 'Use backup server (if zahi.pk is blocked)', click: () => useBackup() },
       { label: 'School link', submenu: links.map(([t, u]) => ({ label: t, type: 'radio', checked: homeUrl() === u, click: () => { saveCfg({ ...loadCfg(), url: u }); win.loadURL(u); } })) },
       { type: 'separator' },
       { label: 'Exit', role: 'quit' },
