@@ -12,6 +12,9 @@ const homeUrl = () => loadCfg().url || DEFAULT_URL;
 const ALLOWED = /^https:\/\/([a-z0-9-]+\.)?zahi\.pk(\/|$)/i;
 
 let win;
+// Some Pakistani mobile/broadband lines drop QUIC (HTTP/3) traffic; plain HTTPS is steadier.
+app.commandLine.appendSwitch('disable-quic');
+let failCount = 0;
 
 // Daily backups: Documents\Zahi School Backup\<school>-YYYY-MM-DD.json, last 30 days kept per school.
 const backupDir = () => path.join(app.getPath('documents'), 'Zahi School Backup');
@@ -36,7 +39,13 @@ function open() {
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!ALLOWED.test(url) && !url.startsWith('file:')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
-  win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => { if (isMain && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'), { query: { to: homeUrl() } }); });
+  // A failed first load (Wi-Fi still connecting after wake-up, a slow line) is retried a few times before the offline page.
+  win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => {
+    if (!isMain || code === -3) return;
+    if (++failCount <= 3) { setTimeout(() => win.loadURL(homeUrl()), 2000 * failCount); return; }
+    failCount = 0; win.loadFile(path.join(__dirname, 'offline.html'), { query: { to: homeUrl() } });
+  });
+  win.webContents.on('did-finish-load', () => { if (!win.webContents.getURL().startsWith('file:')) failCount = 0; });
   win.loadURL(homeUrl());
 }
 

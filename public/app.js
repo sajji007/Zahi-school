@@ -1,4 +1,4 @@
-const APP_VERSION = '5.2';
+const APP_VERSION = '5.3';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -204,6 +204,15 @@ function offBar() {
   b.textContent = offline ? `آف لائن — انٹرنیٹ بند ہے۔ کام جاری رکھیں${n ? `، ${n} اندراج محفوظ ہیں جو نیٹ آتے ہی آن لائن ہو جائیں گے` : ''}`
     : n ? `${n} آف لائن اندراج آن لائن بھیجے جا رہے ہیں…` : `${probs} آف لائن اندراج آن لائن نہیں جا سکے — دیکھنے کے لیے دبائیں`;
 }
+// Is the server really unreachable? Ask the browser first, then try a tiny file (two quick tries).
+async function reachable() {
+  if (navigator.onLine === false) return false;
+  for (let i = 0; i < 2; i++) {
+    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000); const r = await fetch('/version.json?ping=' + Date.now(), { cache: 'no-store', signal: ac.signal }); clearTimeout(t); if (r.ok) return true; } catch (e) {}
+    await new Promise(r => setTimeout(r, 800));
+  }
+  return false;
+}
 function setOffline(v) { if (offline !== v) { offline = v; offBar(); } }
 function patchLocal(path, b) {
   const edit = (key, fn) => { const d = ls.get('zc:' + key); if (d) { fn(d); cacheSet(key, d); } };
@@ -218,8 +227,8 @@ async function syncNow(show) {
     let sent = 0;
     for (let q = qGet(); q.length; q = qGet()) {
       const it = q[0]; let r;
-      try { r = await fetchRetry(it.path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify(it.body) }, 1, 15000); }
-      catch (e) { setOffline(true); break; }
+      try { r = await fetchRetry(it.path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify(it.body) }, 2, 20000); }
+      catch (e) { setOffline(!(await reachable())); break; }
       if (r.status === 401 || r.status >= 500) break;
       if (!r.ok) { let d = {}; try { d = await r.json(); } catch (e) {} ls.set('zqp', [...ls.get('zqp', []), { ...it, error: d.error || 'نامنظور' }]); }
       qSet(qGet().filter(x => x.id !== it.id)); sent++;
@@ -230,11 +239,12 @@ async function syncNow(show) {
   return syncing;
 }
 if (OFF) {
-  window.addEventListener('online', () => syncNow());
+  window.addEventListener('online', async () => { if (await reachable()) { setOffline(false); syncNow(); if (me) render(); } });
+  window.addEventListener('offline', () => setOffline(true));
   setInterval(async () => {
     if (!token) return;
     if (qGet().length) return syncNow();
-    if (offline) { try { await fetchRetry('/api/brand', {}, 1, 8000); setOffline(false); if (me) render(); } catch (e) {} }
+    if (offline && await reachable()) { setOffline(false); if (me) render(); }
   }, 30000);
 }
 
@@ -244,7 +254,7 @@ async function api(method, path, body) {
   try { r = await fetchRetry(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }, offline ? 1 : method === 'GET' || path === '/api/login' ? 3 : 2, offline ? 8000 : 25000); }
   catch (e) {
     if (!OFF || !e.net) throw e;
-    setOffline(true);
+    setOffline(!(await reachable()));
     if (method === 'GET') {
       let c = ls.get('zc:' + path);
       const am = path.match(/^\/api\/(attendance\?class_id=\d+|staff-att\?)&?date=(.+)$/);
@@ -260,6 +270,7 @@ async function api(method, path, body) {
       if (/^\/api\/(attendance|staff-att)$/.test(path) && !b.date) b.date = today();
       qSet([...qGet(), { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), path, body: b, t: Date.now() }]);
       patchLocal(path, b);
+      if (!offline) setTimeout(() => syncNow(), 3000);
       return { ok: true, offline: true };
     }
     throw new Error('انٹرنیٹ بند ہے۔ یہ کام نیٹ آنے پر کریں۔ (فیس، حاضری، خرچ، آمدنی، نمبر اور تنخواہ آف لائن بھی درج ہو جاتے ہیں)');
