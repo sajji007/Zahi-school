@@ -1,4 +1,4 @@
-const APP_VERSION = '5.5';
+const APP_VERSION = '5.6';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -167,11 +167,11 @@ function shrinkImage(file) {
 function applyColor() { const c = me?.school?.color || brand?.color || '#1D4ED8'; document.documentElement.style.setProperty('--acc', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
 
 // Mobile networks drop requests now and then: wait up to 25s, and retry twice before giving up.
-async function fetchRetry(path, opt, tries = 3, wait = 25000) {
+async function fetchRetry(path, opt, tries = 4, wait = 12000) {
   for (let i = 0; ; i++) {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), wait);
     try { return await fetch(path, { ...opt, signal: ac.signal, cache: 'no-store' }); }
-    catch (e) { if (i >= tries - 1) { const x = new Error('انٹرنیٹ کنکشن کمزور ہے یا بند ہے۔ نیٹ چیک کر کے دوبارہ کوشش کریں۔'); x.net = true; throw x; } await new Promise(r => setTimeout(r, 1200 * (i + 1))); }
+    catch (e) { if (i >= tries - 1) { const x = new Error('سرور سے رابطہ نہیں ہو سکا۔ چند سیکنڈ بعد دوبارہ کوشش کریں۔'); x.net = true; throw x; } await new Promise(r => setTimeout(r, 600 * (i + 1))); }
     finally { clearTimeout(t); }
   }
 }
@@ -264,7 +264,7 @@ if (OFF) {
 async function api(method, path, body) {
   if (OFF && token && method === 'GET' && qGet().length && !offline) await syncNow();
   let r;
-  try { r = await fetchRetry(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }, offline ? 1 : method === 'GET' || path === '/api/login' ? 3 : 2, offline ? 8000 : 25000); }
+  try { r = await fetchRetry(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }, offline ? 1 : method === 'GET' || path === '/api/login' ? 4 : 3, offline ? 8000 : 12000); }
   catch (e) {
     if (!OFF || !e.net) throw e;
     setOffline(!(await reachable()));

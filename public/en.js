@@ -612,5 +612,6 @@ window.ZS_EN = {
 "اسکول کا لنک (صرف انگریزی، خالی = school.zahi.pk)": "School link (English only, empty = school.zahi.pk)",
 "پرنسپل / ایڈمن کا پاس ورڈ": "Principal / admin password",
 "اسکول کی سیٹنگز محفوظ": "School settings saved",
-"نیا پاس ورڈ (خالی چھوڑیں تو خود بن جائے گا)": "New password (leave empty to auto-create)"
+"نیا پاس ورڈ (خالی چھوڑیں تو خود بن جائے گا)": "New password (leave empty to auto-create)",
+"سرور سے رابطہ نہیں ہو سکا۔ چند سیکنڈ بعد دوبارہ کوشش کریں۔": "Could not reach the server. Try again in a few seconds."
 };
