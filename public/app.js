@@ -1,4 +1,4 @@
-const APP_VERSION = '5.6';
+const APP_VERSION = '5.7';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -259,12 +259,14 @@ if (OFF) {
     if (qGet().length) return syncNow();
     if (offline && await reachable()) { setOffline(false); if (me) render(); }
   }, 30000);
+  // While offline, look again every 10 s so the app comes back by itself as soon as the line works.
+  setInterval(async () => { if (token && offline && !qGet().length && await reachable()) { setOffline(false); if (me) render(); } }, 10000);
 }
 
 async function api(method, path, body) {
   if (OFF && token && method === 'GET' && qGet().length && !offline) await syncNow();
   let r;
-  try { r = await fetchRetry(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }, offline ? 1 : method === 'GET' || path === '/api/login' ? 4 : 3, offline ? 8000 : 12000); }
+  try { r = await fetchRetry(path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }, offline ? 1 : OFF && method === 'GET' && ls.get('zc:' + path) !== undefined ? 2 : method === 'GET' || path === '/api/login' ? 4 : 3, offline ? 8000 : OFF && method === 'GET' ? 9000 : 12000); }
   catch (e) {
     if (!OFF || !e.net) throw e;
     setOffline(!(await reachable()));
