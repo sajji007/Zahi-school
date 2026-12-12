@@ -1,0 +1,7 @@
+{
+  "appId": "pk.zahi.school.lan",
+  "appName": "Zahi School LAN",
+  "webDir": "www",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "android": { "allowMixedContent": true, "backgroundColor": "#F2F4F8" }
+}

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl"><head><meta charset="utf-8"><title>Zahi School — لائسنس</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'">
+<style>
+@font-face{font-family:'Noto Nastaliq Urdu';src:url(www/fonts/nastaliq-400.woff2) format('woff2');font-weight:400}
+@font-face{font-family:'Noto Nastaliq Urdu';src:url(www/fonts/nastaliq-700.woff2) format('woff2');font-weight:700}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#EEF2F7;color:#0F172A;font:16px/2 'Noto Nastaliq Urdu',system-ui,sans-serif;padding:20px}
+.card{background:#fff;border-radius:18px;max-width:560px;width:100%;padding:28px 30px;box-shadow:0 10px 40px rgba(15,23,42,.08);display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:24px;color:#035C94}.code{font:700 30px/1.4 ui-monospace,Consolas,monospace;letter-spacing:2px;direction:ltr;text-align:center;background:#F1F5F9;border-radius:12px;padding:12px}
+textarea{width:100%;height:110px;border:1px solid #CBD5E1;border-radius:12px;padding:10px;font:14px/1.5 ui-monospace,Consolas,monospace;direction:ltr;resize:vertical}
+button{height:50px;border:0;border-radius:12px;background:#035C94;color:#fff;font:inherit;font-weight:700;cursor:pointer}button.o{background:transparent;border:1.5px solid #035C94;color:#035C94;height:42px}
+.msg{min-height:1em;font-size:14px}.bad{color:#B91C1C}.ok{color:#15803D}.note{font-size:13px;color:#475569}
+</style></head><body><div class="card">
+<h1>Zahi School — لائسنس</h1>
+<div id="st" class="note"></div>
+<div>اس کمپیوٹر کا <b>مشین کوڈ</b>:</div><div class="code" id="code">…</div>
+<button class="o" id="copy">مشین کوڈ کاپی کریں</button>
+<div class="note">یہ کوڈ زاہی ایپس کو واٹس ایپ کریں (03018820444)۔ وہ آپ کو لائسنس کی چابی بھیجیں گے، اسے نیچے لگائیں۔</div>
+<textarea id="key" placeholder="لائسنس کی چابی یہاں پیسٹ کریں"></textarea>
+<button id="act">لائسنس لگائیں</button>
+<div class="msg" id="msg"></div>
+<button class="o" id="back" hidden>واپس پروگرام میں</button>
+</div>
+<script>
+const L = window.zahiLicense, $ = id => document.getElementById(id);
+async function show() {
+  const s = await L.status(); $('code').textContent = s.code;
+  $('st').innerHTML = s.ok ? (s.expired ? `<span class="bad">لائسنس "${s.school}" کی مدت ${s.expires} کو ختم ہو گئی۔ ڈیٹا محفوظ ہے، صرف دیکھا جا سکتا ہے — نئی چابی لگائیں۔</span>` : `<span class="ok">لائسنس: ${s.school} · ${s.expires ? s.expires + ' تک' : 'مستقل'}</span>`) : 'یہ پروگرام استعمال کرنے کے لیے لائسنس لگائیں۔';
+  $('back').hidden = !s.ok;
+}
+$('copy').onclick = async () => { await L.copyCode(); $('msg').className = 'msg ok'; $('msg').textContent = 'کاپی ہو گیا'; };
+$('act').onclick = async () => { const r = await L.activate($('key').value); $('msg').className = 'msg ' + (r.ok ? 'ok' : 'bad'); $('msg').textContent = r.ok ? (r.expired ? 'یہ چابی بھی ختم شدہ ہے' : '✓ لائسنس لگ گیا — پروگرام کھل رہا ہے…') : r.message; show(); };
+$('back').onclick = () => L.openApp();
+show();
+</script></body></html>

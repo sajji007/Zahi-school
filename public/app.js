@@ -1,4 +1,4 @@
-const APP_VERSION = '5.7';
+const APP_VERSION = '5.8';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -170,7 +170,7 @@ function applyColor() { const c = me?.school?.color || brand?.color || '#1D4ED8'
 async function fetchRetry(path, opt, tries = 4, wait = 12000) {
   for (let i = 0; ; i++) {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), wait);
-    try { return await fetch(path, { ...opt, signal: ac.signal, cache: 'no-store' }); }
+    try { return await fetch(BASE() + path, { ...opt, signal: ac.signal, cache: 'no-store' }); }
     catch (e) { if (i >= tries - 1) { const x = new Error('سرور سے رابطہ نہیں ہو سکا۔ چند سیکنڈ بعد دوبارہ کوشش کریں۔'); x.net = true; throw x; } await new Promise(r => setTimeout(r, 600 * (i + 1))); }
     finally { clearTimeout(t); }
   }
@@ -181,8 +181,13 @@ async function fetchRetry(path, opt, tries = 4, wait = 12000) {
 // attendance, expenses, income, marks, homework, announcements and salaries are saved in a queue,
 // then sent to the online system by themselves as soon as the internet is back.
 const DESK = !!window.zahiDesktop;
+// LAN version (school's own laptop server): the Windows program is the server; phones in the school
+// reach it over the school WiFi and work offline outside the school (changes are sent when back).
+const LAN = window.ZAHI_LAN || null, LANPHONE = !!(LAN && LAN.phone);
+let LANINFO = null; // school computer: its WiFi address and license
+const BASE = () => { if (!LANPHONE) return ''; try { return localStorage.getItem('zsrv') || ''; } catch (e) { return ''; } };
 // Offline mode: the Windows program, and the app when installed on a laptop/phone (home-screen icon).
-const OFF = DESK || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const OFF = LAN ? LANPHONE : (DESK || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
 let offline = false, syncing = null;
 const QUEUE_OK = [/^\/api\/fees\/(un)?pay$/, /^\/api\/attendance$/, /^\/api\/staff-att$/, /^\/api\/expenses$/, /^\/api\/incomes$/, /^\/api\/marks$/, /^\/api\/homework$/, /^\/api\/announcements$/, /^\/api\/salaries\/pay$/];
 const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -201,22 +206,61 @@ function offBar() {
   const n = qGet().length, probs = ls.get('zqp', []).length;
   b.hidden = !offline && !n && !probs;
   b.style.background = offline ? '#B45309' : probs && !n ? '#B91C1C' : '#1D4ED8';
-  b.textContent = offline ? `آف لائن — انٹرنیٹ بند ہے۔ کام جاری رکھیں${n ? `، ${n} اندراج محفوظ ہیں جو نیٹ آتے ہی آن لائن ہو جائیں گے` : ''}`
+  b.textContent = offline ? `${LANPHONE ? 'آف لائن — اسکول کے سسٹم سے رابطہ نہیں (اسکول کے وائی فائی سے باہر)' : 'آف لائن — انٹرنیٹ بند ہے'}۔ کام جاری رکھیں${n ? `، ${n} اندراج محفوظ ہیں جو نیٹ آتے ہی آن لائن ہو جائیں گے` : ''}`
     : n ? `${n} آف لائن اندراج آن لائن بھیجے جا رہے ہیں…` : `${probs} آف لائن اندراج آن لائن نہیں جا سکے — دیکھنے کے لیے دبائیں`;
 }
 // Is the server really unreachable? Ask the browser first, then try a tiny file (two quick tries).
 let lastNetErr = '';
 async function reachable() {
   for (let i = 0; i < 2; i++) {
-    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000); const r = await fetch('/version.json?ping=' + Date.now(), { cache: 'no-store', signal: ac.signal }); clearTimeout(t); if (r.ok) return true; lastNetErr = 'HTTP ' + r.status; } catch (e) { lastNetErr = String(e && e.message || e); }
+    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000); const r = await fetch(LANPHONE ? BASE() + '/api/lan/ping?t=' + Date.now() : '/version.json?ping=' + Date.now(), { cache: 'no-store', signal: ac.signal }); clearTimeout(t); if (r.ok) return true; lastNetErr = 'HTTP ' + r.status; } catch (e) { lastNetErr = String(e && e.message || e); }
     await new Promise(r => setTimeout(r, 800));
   }
+  if (LANPHONE) lanRediscover();
   return false;
+}
+// ---- phones: find the school computer on the WiFi ----
+const lanUrl = a => { a = String(a || '').trim().replace(/\/+$/, ''); if (!a) return ''; if (!/^https?:\/\//.test(a)) a = 'http://' + a; if (!/:\d+$/.test(a.replace(/^https?:\/\//, ''))) a += ':8787'; return a; };
+async function lanPing(base, ms = 1500) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { const r = await fetch(base + '/api/lan/ping?t=' + Date.now(), { cache: 'no-store', signal: ac.signal }); const d = await r.json(); return d.app === 'zahi-school-lan' ? d : null; } catch (e) { return null; } finally { clearTimeout(t); }
+}
+async function lanScan(onProgress) {
+  const nets = [];
+  try { const ip = window.zahiPhone?.wifiIp && await window.zahiPhone.wifiIp(); if (ip) nets.push(ip.split('.').slice(0, 3).join('.')); } catch (e) {}
+  const saved = BASE().match(/\/\/(\d+\.\d+\.\d+)\.\d+/); if (saved) nets.push(saved[1]);
+  nets.push('192.168.1', '192.168.0', '192.168.10', '192.168.100', '192.168.18', '192.168.2', '192.168.8', '10.0.0', '192.168.43', '192.168.137');
+  const want = ls.get('zbrand', null)?.id;
+  for (const n of [...new Set(nets)]) {
+    onProgress && onProgress(n + '.x');
+    for (let i = 1; i < 255; i += 85) {
+      const hits = await Promise.all(Array.from({ length: Math.min(85, 255 - i) }, (_, k) => { const b = `http://${n}.${i + k}:8787`; return lanPing(b, 1800).then(d => d && (!want || !d.school || d.school.id === want) ? b : null); }));
+      const h = hits.find(Boolean); if (h) return h;
+    }
+  }
+  return null;
+}
+let lastRedisc = 0;
+async function lanRediscover() {
+  if (!LANPHONE || Date.now() - lastRedisc < 120000) return; lastRedisc = Date.now();
+  const ip = window.zahiPhone?.wifiIp ? await window.zahiPhone.wifiIp().catch(() => null) : null;
+  if (!ip) return; // not on WiFi: nothing to look for
+  const b = await lanScan(); if (b && b !== BASE()) { try { localStorage.setItem('zsrv', b); } catch (e) {} setOffline(false); syncNow(); if (me) render(); }
+}
+async function lanConnect(base) {
+  const d = await lanPing(base, 4000);
+  if (!d) throw new Error('اس پتے پر اسکول کا کمپیوٹر نہیں ملا۔ وائی فائی اور پروگرام چیک کریں۔');
+  try { localStorage.setItem('zsrv', base); } catch (e) {}
+  brand = d.school; ls.set('zbrand', brand); applyColor(); setOffline(false);
+  toast('اسکول کے کمپیوٹر سے جڑ گیا' + (d.school ? ': ' + d.school.name : ''));
+  if (token) { try { await loadMe(); go(HOME[role()]); return; } catch (e) {} }
+  go('login');
 }
 async function netDiag() {
   toast('انٹرنیٹ چیک ہو رہا ہے…');
   const ok = await reachable();
   let d = ok ? 'سرور سے رابطہ ٹھیک ہے' : 'سرور تک رابطہ نہیں ہو رہا: ' + lastNetErr;
+  if (LANPHONE) d += '\nاسکول کا کمپیوٹر: ' + (BASE() || '—') + '\nاسکول کے وائی فائی سے جڑیں اور اسکول کا کمپیوٹر (Zahi School پروگرام) کھلا ہونا چاہیے۔';
   if (window.zahiDesktop && window.zahiDesktop.netTest) { try { d += '\n' + await window.zahiDesktop.netTest(); } catch (e) {} }
   if (ok) { setOffline(false); syncNow(); if (me) render(); }
   alertBox('انٹرنیٹ چیک', d);
@@ -358,7 +402,7 @@ function navR() {
   n.innerHTML = BOTTOM[role()].map(k => `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0].split(' ')[0]}${b(k)}</button>`).join('');
   side.innerHTML = `<div class="brand">${logoImg(44) || `<div class="logo">${esc(school().trim()[0] || 'ز')}</div>`}<div><b>${esc(school())}</b><span>${esc(me.user.name)} · ${ROLE_NAME[role()]}</span></div></div>`
     + MENU[role()].map(k => (SEC[k] ? `<div class="sec">${SEC[k]}</div>` : '') + `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0]}${b(k)}</button>`).join('')
-    + `<button data-act="logout">${icon('out')}لاگ آؤٹ</button><div class="ver">Zahi School · ورژن ${APP_VERSION}</div>`;
+    + `<button data-act="logout">${icon('out')}لاگ آؤٹ</button><div class="ver">Zahi School · ورژن ${APP_VERSION}${LAN && !LANPHONE && LANINFO?.addresses?.length ? `<br>موبائل کے لیے پتا: <b class="num" dir="ltr">${esc(LANINFO.addresses[0])}</b>` : ''}</div>`;
   h.hidden = false; h.innerHTML = icon('out'); h.setAttribute('aria-label', 'لاگ آؤٹ'); h.dataset.act = 'logout';
   const sb = $('#sBtn'); if (sb) { sb.hidden = !['admin', 'accountant'].includes(role()); if (!sb.innerHTML) sb.innerHTML = icon('search'); }
 }
@@ -366,7 +410,7 @@ function go(v, p = {}) { view = v; P = p; armed = ''; render(); window.scrollTo(
 let rid = 0;
 async function render() {
   const my = ++rid;
-  if (!me && !['login', 'setup', 'setupSuper'].includes(view)) view = 'login';
+  if (!me && !['login', 'setup', 'setupSuper', 'connect'].includes(view)) view = 'login';
   navR();
   try {
     const h = await V[view]();
@@ -400,6 +444,113 @@ async function refreshBadges() {
   } catch (e) {}
 }
 
+// ---- Parent notices as a picture (2 colours: school colour + dark ink on white) ----
+// Fee receipt, fee reminder, absence notice and result card go to WhatsApp as an image with a short
+// caption. Announcements, homework and other messages stay as text.
+const IMGQ = new Map(); let imgSeq = 0;
+const waImg = (phone, kind, data, text, label) => { const k = 'i' + (++imgSeq); IMGQ.set(k, { phone, kind, data, text }); if (IMGQ.size > 400) IMGQ.delete(IMGQ.keys().next().value); return `<button type="button" class="wa" data-act="waimg" data-id="${k}">${label}</button>`; };
+const IL = {
+  ur: { receipt: 'فیس کی رسید', due: 'فیس کی یاد دہانی', absent: 'غیر حاضری کی اطلاع', result: 'رزلٹ کارڈ', no: 'رسید نمبر', date: 'تاریخ', student: 'طالب علم', father: 'والد', cls: 'کلاس', month: 'مہینہ', amount: 'رقم', paid: 'وصول ہو گئی', unpaid: 'ابھی باقی ہے', rs: 'روپے', subject: 'مضمون', got: 'حاصل', total: 'کل', grade: 'گریڈ', pct: 'فیصد', pos: 'پوزیشن', remark: 'ٹیچر کا تبصرہ', absentLine: 'آج اسکول میں غیر حاضر ہے', thanks: 'شکریہ', please: 'مہربانی فرما کر جلد جمع کروا دیں', sum: 'مجموعی', test: 'امتحان' },
+  en: { receipt: 'FEE RECEIPT', due: 'FEE REMINDER', absent: 'ABSENCE NOTICE', result: 'RESULT CARD', no: 'Receipt no', date: 'Date', student: 'Student', father: 'Father', cls: 'Class', month: 'Month', amount: 'Amount', paid: 'RECEIVED', unpaid: 'DUE', rs: 'Rs', subject: 'Subject', got: 'Marks', total: 'Total', grade: 'Grade', pct: 'Percent', pos: 'Position', remark: "Teacher's remarks", absentLine: 'is absent from school today', thanks: 'Thank you', please: 'Kindly pay it soon', sum: 'Total', test: 'Exam' },
+};
+async function drawNotice(kind, d) {
+  const en = msgLang() === 'en', L = IL[en ? 'en' : 'ur'];
+  const C = me?.school?.color || '#1D4ED8', INK = '#1F2937', W = 1080, PAD = 60;
+  const FONT = en ? 'system-ui, "Segoe UI", Arial, sans-serif' : '"Noto Nastaliq Urdu", serif';
+  try { await Promise.all([document.fonts.load(`700 40px "Noto Nastaliq Urdu"`), document.fonts.load(`400 30px "Noto Nastaliq Urdu"`)]); } catch (e) {}
+  const lh = en ? 1.5 : 2.1; // Nastaliq needs tall lines
+  // rows: [label, value] pairs, or a marks table
+  let rows = [], table = null, big = null, note = null;
+  const mon = m => en ? enMonth(m) : mName(m);
+  if (kind === 'receipt') { rows = [[L.no, d.no], [L.date, en ? d.date : fullD(d.date)], [L.student, d.name], [L.father, d.father], [L.cls, d.cls], [L.month, mon(d.m)]]; big = [L.amount, `${rs(d.amount)} ${L.rs}`, L.paid]; note = L.thanks; }
+  if (kind === 'due') { rows = [[L.student, d.name], [L.father, d.father], [L.cls, d.cls], [L.month, mon(d.m)]]; big = [L.amount, `${rs(d.amount)} ${L.rs}`, L.unpaid]; note = L.please; }
+  if (kind === 'absent') { rows = [[L.student, d.name], [L.father, d.father], [L.cls, d.cls], [L.date, en ? d.date : fullD(d.date)]]; note = `${d.name} ${L.absentLine}`; }
+  if (kind === 'result') { rows = [[L.student, d.name], [L.father, d.father], [L.cls, d.cls], [L.test, d.test]]; table = d.rows; big = [L.sum, `${d.got} / ${d.tot}`, `${d.pct ?? '—'}%  ·  ${L.pos} ${d.pos ?? '—'}`]; note = d.comment ? `${L.remark}: ${d.comment}` : null; }
+  const fs = 34, rowH = Math.round(fs * lh) + 14, headH = 230;
+  const H = headH + 40 + rows.length * rowH + (table ? (table.length + 1) * rowH + 30 : 0) + (big ? 200 : 0) + (note ? rowH * 2 : 0) + 120;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); x.direction = en ? 'ltr' : 'rtl'; x.textBaseline = 'middle';
+  const R = en ? PAD : W - PAD, Lx = en ? W - PAD : PAD, al = en ? 'left' : 'right', ar = en ? 'right' : 'left';
+  const font = (w, s) => { x.font = `${w} ${s}px ${FONT}`; };
+  const fit = (t, max, w, s) => { font(w, s); let str = String(t ?? ''); while (x.measureText(str).width > max && str.length > 2) str = str.slice(0, -2); return str === String(t ?? '') ? str : str + '…'; };
+  const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  // header band in the school colour
+  x.fillStyle = C; x.fillRect(0, 0, W, headH);
+  const logo = me?.school?.logo;
+  let tx = R;
+  if (logo) {
+    try { const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = logo; });
+      const s = 130, lx = en ? PAD : W - PAD - s, ly = 34;
+      x.save(); x.beginPath(); x.arc(lx + s / 2, ly + s / 2, s / 2 + 6, 0, 7); x.fillStyle = '#fff'; x.fill(); x.beginPath(); x.arc(lx + s / 2, ly + s / 2, s / 2, 0, 7); x.clip(); x.drawImage(im, lx, ly, s, s); x.restore();
+      tx = en ? PAD + s + 30 : W - PAD - s - 30; } catch (e) {}
+  }
+  x.fillStyle = '#fff'; x.textAlign = al; font(700, 50); x.fillText(fit(school(), W - 2 * PAD - 170, 700, 50), tx, 80);
+  font(400, 26); x.globalAlpha = .9; x.fillText(fit([me?.school?.address, me?.school?.phone].filter(Boolean).join(' · '), W - 2 * PAD - 170, 400, 26), tx, 150); x.globalAlpha = 1;
+  // title pill
+  let y = headH + 10; font(700, 36); const tw = x.measureText(L[kind]).width + 70;
+  x.fillStyle = INK; rr(W / 2 - tw / 2, y - 40, tw, 80, 40); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText(L[kind], W / 2, y);
+  y += 70;
+  // label : value rows
+  for (const [k, v] of rows) {
+    x.strokeStyle = '#E5E7EB'; x.lineWidth = 2; x.beginPath(); x.moveTo(PAD, y + rowH / 2); x.lineTo(W - PAD, y + rowH / 2); x.stroke();
+    x.textAlign = al; x.fillStyle = C; font(700, fs); x.fillText(k, R, y);
+    x.textAlign = ar; x.fillStyle = INK; font(400, fs); x.fillText(fit(v, W * 0.55, 400, fs), Lx, y);
+    y += rowH;
+  }
+  if (table) {
+    y += 20; const cols = en ? [PAD + 10, W - PAD - 420, W - PAD - 260, W - PAD - 100] : [W - PAD - 10, PAD + 420, PAD + 260, PAD + 100];
+    x.fillStyle = C; x.fillRect(PAD, y - rowH / 2, W - 2 * PAD, rowH);
+    x.fillStyle = '#fff'; font(700, fs - 2);
+    [L.subject, L.got, L.total, L.grade].forEach((t, i) => { x.textAlign = i ? 'center' : al; x.fillText(t, cols[i], y); });
+    y += rowH;
+    table.forEach((r, j) => {
+      if (j % 2) { x.fillStyle = '#F3F4F6'; x.fillRect(PAD, y - rowH / 2, W - 2 * PAD, rowH); }
+      x.fillStyle = INK; font(400, fs - 2);
+      [r.subject, r.marks ?? '—', r.total, r.marks != null ? grade(r.marks / r.total * 100) : '—'].forEach((t, i) => { x.textAlign = i ? 'center' : al; x.fillText(i ? String(t) : fit(t, 380, 400, fs - 2), cols[i], y); });
+      y += rowH;
+    });
+  }
+  if (big) {
+    y += 30; x.strokeStyle = C; x.lineWidth = 4; rr(PAD, y, W - 2 * PAD, 150, 24); x.stroke();
+    x.textAlign = al; x.fillStyle = C; font(700, 34); x.fillText(big[0], R - (en ? -30 : 30), y + 50);
+    x.fillStyle = INK; font(400, 26); x.fillText(big[2], R - (en ? -30 : 30), y + 110);
+    x.textAlign = ar; x.fillStyle = INK; x.font = `800 64px system-ui, "Segoe UI", Arial, sans-serif`; x.direction = 'ltr'; x.fillText(big[1], Lx + (en ? -30 : 30) * (en ? 1 : 1), y + 75); x.direction = en ? 'ltr' : 'rtl';
+    y += 190;
+  }
+  if (note) { x.textAlign = 'center'; x.fillStyle = INK; font(400, 30); x.fillText(fit(note, W - 2 * PAD, 400, 30), W / 2, y + 10); y += rowH; }
+  // trim to the content, then the footer band
+  const H2 = Math.min(H, Math.round(y + 40 + 70)), cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = H2;
+  const z = cv2.getContext('2d'); z.drawImage(cv, 0, 0);
+  z.fillStyle = C; z.fillRect(0, H2 - 70, W, 70); z.fillStyle = '#fff'; z.textAlign = 'center'; z.textBaseline = 'middle'; z.font = `500 24px system-ui, "Segoe UI", Arial, sans-serif`;
+  z.fillText(`${new Date().toLocaleDateString('en-GB')}  ·  Zahi School`, W / 2, H2 - 35);
+  return cv2;
+}
+async function sendNotice(k) {
+  const it = IMGQ.get(k); if (!it) return;
+  const cv = await drawNotice(it.kind, it.data);
+  const b64 = cv.toDataURL('image/png');
+  const name = `${it.kind}-${Date.now()}.png`;
+  if (window.zahiPhone?.shareWhatsApp) { await window.zahiPhone.shareWhatsApp(phone92(it.phone), b64.split(',')[1], it.text || ''); return; }
+  if (window.zahiDesktop?.copyImage) {
+    await window.zahiDesktop.copyImage(b64);
+    showNotice(b64, it, 'تصویر کاپی ہو گئی۔ واٹس ایپ میں چیٹ کھلتے ہی Ctrl + V دبا کر بھیج دیں۔');
+    return;
+  }
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png')), file = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: it.text || '' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  showNotice(b64, it, 'تصویر ڈاؤن لوڈ کر کے واٹس ایپ پر بھیج دیں۔');
+}
+// Preview with buttons (desktop / browsers that cannot share a picture directly)
+function showNotice(b64, it, hint) {
+  let m = document.getElementById('imgBox');
+  if (!m) { m = document.createElement('div'); m.id = 'imgBox'; m.className = 'modal'; document.body.appendChild(m); }
+  const wa = `https://wa.me/${phone92(it.phone)}?text=${encodeURIComponent(it.text || '')}`;
+  m.innerHTML = `<div class="card" style="gap:10px;max-width:440px;max-height:92vh;overflow:auto"><img src="${b64}" alt="" style="width:100%;border-radius:10px;border:1px solid var(--line)"><span class="note">${esc(hint)}</span>
+  <div class="grid2"><a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">واٹس ایپ کھولیں</a><a class="btn o sm" href="${b64}" download="zahi-${it.kind}.png">تصویر محفوظ کریں</a></div><button class="btn o sm" onclick="this.closest('.modal').hidden=true">بند کریں</button></div>`;
+  m.hidden = false;
+}
+
 const V = {
 syncProbs() {
   head('آف لائن اندراج جو نہیں گئے', 'سرور نے انہیں قبول نہیں کیا');
@@ -409,6 +560,18 @@ syncProbs() {
   ${L.map(x => `<div class="row"><span class="t"><b>${name[x.path] || esc(x.path)}</b><span>${esc(new Date(x.t).toLocaleString('ur-PK'))} · ${esc(x.error)}</span></span></div>`).join('') || '<div class="empty">کوئی مسئلہ نہیں</div>'}
   ${L.length ? '<button class="btn o sm" data-act="clrProbs">ٹھیک ہے، فہرست صاف کریں</button>' : ''}`;
 },
+connect() {
+  head('اسکول کے کمپیوٹر سے جوڑیں', 'ایک بار — پھر خود یاد رہے گا');
+  const cur = BASE().replace(/^https?:\/\//, '').replace(/:8787$/, '');
+  return `<div class="card" style="gap:10px;max-width:460px;width:100%;margin:0 auto">
+  <span>1۔ موبائل کو <b>اسکول کے وائی فائی</b> سے جوڑیں۔</span>
+  <span>2۔ اسکول کے کمپیوٹر پر <b>Zahi School</b> پروگرام کھلا ہو۔</span>
+  <button class="btn" data-act="lanScan">خود تلاش کریں</button>
+  ${P.scan ? `<span class="note">${esc(P.scan)}</span>` : ''}
+  <form id="cnf" style="display:flex;flex-direction:column;gap:8px"><label class="f">یا کمپیوٹر کا پتا لکھیں (پروگرام میں "موبائل کے لیے پتا")<input name="addr" dir="ltr" class="num" inputmode="decimal" placeholder="192.168.1.5" value="${esc(cur)}" required></label>
+  <button class="btn o" type="submit">جوڑیں</button></form></div>
+  ${BASE() ? '<button class="btn o sm" data-go="login">واپس</button>' : ''}`;
+},
 login() {
   head(brand ? brand.name : 'زاہی اسکول', brand ? 'اسکول، اساتذہ اور والدین کے لیے' : 'اسکول، اساتذہ اور والدین — ایک ایپ میں');
   return `<div class="hero"><div class="lg">${logoOf() ? `<img src="${esc(logoOf())}" alt="">` : esc((brand ? brand.name : 'ز').trim()[0])}</div><p>خوش آمدید — اپنا موبائل نمبر اور پاس ورڈ لکھیں</p></div><div class="card" style="max-width:460px;width:100%;margin:0 auto;gap:10px">
@@ -417,19 +580,19 @@ login() {
   <label class="f">پاس ورڈ / PIN<input name="password" type="password" required autocomplete="current-password"></label>
   <button class="btn" type="submit">لاگ ان</button></form>
   <div class="note">والدین: اسکول کا دیا ہوا 4 ہندسوں والا PIN لکھیں۔ ٹیچر اور انتظامیہ: اپنا پاس ورڈ۔</div></div>
-  ${brand ? '' : '<button class="link" data-go="setup">نیا اسکول رجسٹر کریں (صرف زاہی ایپس کے لیے)</button>'}<button class="card instCard" data-act="install" hidden style="flex-direction:row;align-items:center;gap:12px;max-width:460px;width:100%;margin:0 auto;cursor:pointer;text-align:start"><span style="font-size:26px">📲</span><span style="display:flex;flex-direction:column"><b>ایپ انسٹال کریں</b><span class="note">موبائل کی ہوم اسکرین پر Zahi School کا آئیکن بن جائے گا</span></span></button><div class="vtag">Zahi School · ورژن ${APP_VERSION}</div>`;
+  ${LANPHONE ? `<button class="link" data-go="connect">اسکول کا کمپیوٹر: <span class="num" dir="ltr">${esc(BASE().replace(/^https?:\/\//, ''))}</span> — بدلیں</button>` : brand ? '' : LAN ? '<button class="btn o" data-go="setup">پہلی بار: اسکول اور ایڈمن اکاؤنٹ بنائیں</button>' : '<button class="link" data-go="setup">نیا اسکول رجسٹر کریں (صرف زاہی ایپس کے لیے)</button>'}<button class="card instCard" data-act="install" hidden style="flex-direction:row;align-items:center;gap:12px;max-width:460px;width:100%;margin:0 auto;cursor:pointer;text-align:start"><span style="font-size:26px">📲</span><span style="display:flex;flex-direction:column"><b>ایپ انسٹال کریں</b><span class="note">موبائل کی ہوم اسکرین پر Zahi School کا آئیکن بن جائے گا</span></span></button><div class="vtag">Zahi School · ورژن ${APP_VERSION}</div>`;
 },
 setup() {
   head('نیا اسکول', 'اسکول اور اس کا ایڈمن اکاؤنٹ بنائیں');
   return `<form id="suf" class="card" style="gap:10px;max-width:460px;width:100%;margin:0 auto">
-  <label class="f">سیٹ اپ کی چابی (SETUP_KEY)<input name="key" type="password" required></label>
+  ${LAN ? `<input type="hidden" name="key" value="local"><label class="f">اسکول کا نام (لائسنس کے مطابق)<input name="school" required value="${esc(LANINFO?.license?.school || '')}" ${LANINFO?.license?.school ? 'readonly' : ''}></label>` : `<label class="f">سیٹ اپ کی چابی (SETUP_KEY)<input name="key" type="password" required></label>
   <label class="f">اسکول کا نام<input name="school" required></label>
-  <label class="f">اسکول کا لنک (انگریزی، اختیاری) — مثلاً apex لکھیں تو apex.zahi.pk<input name="slug" dir="ltr" class="num" pattern="[a-z0-9-]*"></label>
+  <label class="f">اسکول کا لنک (انگریزی، اختیاری) — مثلاً apex لکھیں تو apex.zahi.pk<input name="slug" dir="ltr" class="num" pattern="[a-z0-9-]*"></label>`}
   <label class="f">پرنسپل / ایڈمن کا نام<input name="name" required></label>
   <label class="f">ایڈمن کا موبائل نمبر<input name="phone" inputmode="tel" required class="num"></label>
   <label class="f">ایڈمن کا پاس ورڈ (کم از کم 6 حروف)<input name="password" type="password" minlength="6" required></label>
   <button class="btn" type="submit">اسکول بنائیں</button></form>
-  <button class="btn o sm" data-go="login">واپس</button><button class="link" data-go="setupSuper">زاہی سپر ایڈمن اکاؤنٹ بنائیں</button>`;
+  <button class="btn o sm" data-go="login">واپس</button>${LAN ? '' : '<button class="link" data-go="setupSuper">زاہی سپر ایڈمن اکاؤنٹ بنائیں</button>'}`;
 },
 setupSuper() {
   head('سپر ایڈمن', 'زاہی ایپس کا مالک اکاؤنٹ — تمام اسکول دیکھنے کے لیے');
@@ -527,7 +690,7 @@ async stuView() {
   ${chips(TESTS.map(t => [t, t]), tn, 'tn')}
   ${rows.length ? `<div class="tbl"><div class="tr hd"><span>مضمون</span><span>حاصل</span><span>کل</span><span>گریڈ</span></div>${rows.map(r => `<div class="tr"><span>${esc(r.subject)}</span><span class="num">${r.marks ?? '—'}</span><span class="num">${r.total}</span><span class="num">${r.marks != null ? grade(r.marks / r.total * 100) : '—'}</span></div>`).join('')}</div>
   <div class="note">کل ${got}/${tot}${tot ? ` (${Math.round(got / tot * 100)}%)` : ''} · کلاس پوزیشن ${s.positions[tn] ?? '—'}</div>
-  ${waBtn(s.phone, resultText(s, tn), 'رزلٹ والدین کو واٹس ایپ کریں')}` : '<div class="empty">اس امتحان کے نمبر ابھی درج نہیں ہوئے</div>'}
+  ${waImg(s.phone, 'result', { name: s.name, father: s.father, cls: s.class_name, test: tn, rows: rows.map(r => ({ subject: r.subject, marks: r.marks, total: r.total })), got, tot, pct: tot ? Math.round(got / tot * 100) : null, pos: s.positions[tn], comment: s.comment }, resultText(s, tn), 'رزلٹ والدین کو واٹس ایپ کریں')}` : '<div class="empty">اس امتحان کے نمبر ابھی درج نہیں ہوئے</div>'}
   ${role() === 'accountant' ? '' : `<form id="cmf" class="card" style="gap:6px"><label class="f">رزلٹ کارڈ کے لیے ٹیچر کا تبصرہ<textarea name="comment">${esc(s.comment)}</textarea></label><button class="btn sm" type="submit">تبصرہ محفوظ کریں</button></form>`}
   ${role() === 'admin' ? `<div class="card" style="gap:6px"><b style="font-size:13px">والدین کا PIN بدلیں</b><span class="note">داخلہ نمبر: <span class="num">${esc(s.adm_no || '—')}</span> · PIN بھول جائیں تو یہاں نیا لگا دیں</span>
   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:end"><label class="f" style="flex:1;min-width:120px">نیا PIN<input id="pinIn" inputmode="numeric" class="num" placeholder="4 سے 12 ہندسے"></label><button class="chip" data-act="resetPin" data-id="${s.id}">یہ PIN لگائیں</button><button class="chip" data-act="resetPin" data-id="${s.id}" data-v="adm">داخلہ نمبر کو PIN بنائیں</button></div></div>
@@ -571,13 +734,13 @@ async fees() {
   ${chips(me.months.map(x => [x, mName(x)]), m, 'fM')}${chips([['all', 'سب کلاسیں'], ...classes().map(x => [x.id, x.name])], c, 'fC')}${chips([['due', 'باقی'], ['paid', 'ادا شدہ'], ['all', 'سب']], f, 'fF')}
   <div class="two">${list.map(s => `<div class="row"><span class="t"><b>${esc(s.name)}</b><span>${esc(s.class_name)} · <span class="num">${rs(s.amount ?? s.fee)}</span> روپے</span></span>
    ${s.amount != null ? `<span style="display:flex;gap:6px"><button class="chip" data-act="receipt" data-id="${s.id}">رسید</button><button class="pill ok" style="border:0;cursor:pointer" data-act="unpay" data-id="${s.id}"${role() === 'admin' ? '' : ' disabled'}>${armed === 'up' + s.id ? 'واپس لیں؟' : 'ادا ' + fmtD(s.paid_date) + ' ✕'}</button></span>`
-   : `<span style="display:flex;gap:6px">${waBtn(s.phone, msg('feeDue', { ...s, cls: s.class_name, m, amount: s.fee }), 'یاد دہانی')}<button class="chip" data-act="pay" data-id="${s.id}">وصول</button></span>`}</div>`).join('') || '<div class="empty">کوئی نہیں</div>'}</div>`;
+   : `<span style="display:flex;gap:6px">${waImg(s.phone, 'due', { name: s.name, father: s.father, cls: s.class_name, m, amount: s.fee }, msg('feeDue', { ...s, cls: s.class_name, m, amount: s.fee }), 'یاد دہانی')}<button class="chip" data-act="pay" data-id="${s.id}">وصول</button></span>`}</div>`).join('') || '<div class="empty">کوئی نہیں</div>'}</div>`;
 },
 receipt() {
   const s = P.s, m = P.m;
   head('فیس کی رسید', s.name);
   const no = `${m.replace('-', '')}-${s.id}`;
-  return `<div class="noprint grid3"><button class="btn" data-act="print">${icon('print')} پرنٹ</button>${waBtn(s.phone, msg('receipt', { ...s, cls: s.class_name, m, no, date: s.paid_date }), 'رسید واٹس ایپ کریں')}<button class="btn o" data-go="fees">واپس</button></div>
+  return `<div class="noprint grid3"><button class="btn" data-act="print">${icon('print')} پرنٹ</button>${waImg(s.phone, 'receipt', { name: s.name, father: s.father, cls: s.class_name, m, amount: s.amount, no, date: s.paid_date }, msg('receipt', { ...s, cls: s.class_name, m, no, date: s.paid_date }), 'رسید واٹس ایپ کریں')}<button class="btn o" data-go="fees">واپس</button></div>
   <div class="paper">${logoImg(64, 'display:block;margin:0 auto 6px')}<h2>${esc(school())}</h2><div class="sub">${esc(me.school.address || '')} ${me.school.phone ? '· ' + esc(me.school.phone) : ''}</div><div class="sub" style="font-size:15px;margin-top:6px"><b>فیس کی رسید</b></div>
   <table>${[['رسید نمبر', no], ['تاریخ', fullD(s.paid_date)], ['طالب علم', s.name], ['والد', s.father], ['کلاس', s.class_name], ['مہینہ', mName(m)], ['رقم', rs(s.amount) + ' روپے']].map(([k, v]) => `<tr><th style="width:35%">${k}</th><td>${esc(v)}</td></tr>`).join('')}</table>
   <div class="sign"><span>وصول کنندہ</span><span>مہر اسکول</span></div></div>`;
@@ -667,7 +830,12 @@ async exp() {
 settings() {
   head('اسکول کی سیٹنگز');
   const col = P.color || me.school.color || COLORS[0];
-  return `<form id="sf" class="card" style="gap:10px"><label class="f">اسکول کا نام (میسج، رسید اور رزلٹ میں جائے گا)<input name="name" required value="${esc(school())}"></label>
+  const lanCard = LAN && !LANPHONE ? `<div class="card" style="gap:6px"><b style="font-size:14px">📱 موبائل جوڑیں (اسکول کا وائی فائی)</b>
+  <span class="note">اساتذہ اور انتظامیہ کے موبائل میں Zahi School (LAN) ایپ کھولیں، "خود تلاش کریں" دبائیں — یا یہ پتا لکھیں:</span>
+  ${(LANINFO?.addresses || []).map(a => `<b class="num" dir="ltr" style="font-size:22px">${esc(a)}</b>`).join('') || '<span class="note">یہ کمپیوٹر ابھی کسی وائی فائی / نیٹ ورک سے نہیں جڑا۔</span>'}
+  <span class="note">موبائل اور یہ کمپیوٹر ایک ہی وائی فائی پر ہوں۔ اسکول کے وقت یہ پروگرام کھلا رکھیں۔ موبائل اسکول سے باہر بھی چلے گا اور واپس آتے ہی اپنے اندراج یہاں بھیج دے گا۔</span>
+  ${LANINFO?.license?.school ? `<span class="note">لائسنس: ${esc(LANINFO.license.school)}${LANINFO.license.expires ? ' · ' + esc(LANINFO.license.expires) + ' تک' : ' · مستقل'}</span>` : ''}</div>` : '';
+  return `${lanCard}<form id="sf" class="card" style="gap:10px"><label class="f">اسکول کا نام (میسج، رسید اور رزلٹ میں جائے گا)<input name="name" required value="${esc(school())}"${LAN ? ' readonly' : ''}></label>
   <div class="grid2"><label class="f">اسکول کا فون<input name="phone" class="num" value="${esc(me.school.phone || '')}"></label><label class="f">پتہ<input name="address" value="${esc(me.school.address || '')}"></label></div>
   <label class="f">والدین کو واٹس ایپ میسج کی زبان<select name="msg_lang"><option value="ur"${msgLang() === 'ur' ? ' selected' : ''}>اردو</option><option value="en"${msgLang() === 'en' ? ' selected' : ''}>English</option></select></label>
   <div class="f note">اسکول کا لوگو</div>
@@ -699,7 +867,7 @@ async att() {
   <div class="note" style="display:flex;justify-content:space-between"><span style="color:var(--good)">حاضر ${cnt('P')}</span><span style="color:var(--bad)">غیر حاضر ${cnt('A')}</span><span style="color:var(--wfg)">چھٹی ${cnt('L')}</span></div>
   <div class="two">${st.map(s => `<div class="row"><span class="t"><b>${esc(s.name)}</b><span>رول <span class="num">${s.roll ?? '—'}</span></span></span><span class="seg">${Object.entries(AT).map(([k, l]) => `<button class="${d[s.id] === k ? 's' + k : ''}" data-act="mark" data-id="${s.id}" data-k="${k}">${l}</button>`).join('')}</span></div>`).join('') || '<div class="empty">اس کلاس میں کوئی طالب علم نہیں</div>'}</div>
   ${st.length ? `<button class="btn" data-act="saveAtt">${P.saved ? 'حاضری دوبارہ محفوظ کریں' : 'حاضری محفوظ کریں'}</button>` : ''}
-  ${absent.length ? `<div class="card" style="gap:6px"><b style="font-size:13px">غیر حاضر بچوں کے والدین کو اطلاع</b>${absent.map(s => `<div style="display:flex;justify-content:space-between;align-items:center"><span>${esc(s.name)}</span>${waBtn(s.phone, msg('absentToday', { ...s, date }))}</div>`).join('')}</div>` : ''}`;
+  ${absent.length ? `<div class="card" style="gap:6px"><b style="font-size:13px">غیر حاضر بچوں کے والدین کو اطلاع</b>${absent.map(s => `<div style="display:flex;justify-content:space-between;align-items:center"><span>${esc(s.name)}</span>${waImg(s.phone, 'absent', { name: s.name, father: s.father, cls: clsName(c), date }, msg('absentToday', { ...s, date }), 'واٹس ایپ')}</div>`).join('')}</div>` : ''}`;
 },
 async hw() {
   if (!classes().length) { head('ہوم ورک'); return noClass(); }
@@ -1003,6 +1171,8 @@ document.addEventListener('click', e => {
   busy(b, async () => {
     switch (a) {
       case 'retry': render(); break;
+      case 'waimg': await sendNotice(id); break;
+      case 'lanScan': { P.scan = 'تلاش ہو رہی ہے…'; render(); const b2 = await lanScan(n => { P.scan = 'تلاش ہو رہی ہے… ' + n; render(); }); if (b2) { P.scan = ''; await lanConnect(b2); } else { P.scan = 'کمپیوٹر نہیں ملا۔ وائی فائی چیک کریں یا پتا خود لکھیں۔'; render(); } break; }
       case 'install': await doInstall(); break;
       case 'iosClose': document.getElementById('iosInst').hidden = true; break;
       case 'lang': setLang(LANG === 'en' ? 'ur' : 'en'); break;
@@ -1029,7 +1199,7 @@ document.addEventListener('click', e => {
       case 'openPrint': go(v, { tn: S.tn }); break;
       case 'resetPin': { const pin = v === 'adm' ? '' : (document.getElementById('pinIn')?.value || '').trim(); if (v !== 'adm' && !/^\d{4,12}$/.test(pin)) { toast('PIN صرف ہندسے، 4 سے 12 تک'); break; } const r = await POST(`/api/students/${id}/pin`, { pin }); P.pin = r.pin; P.sib = false; toast('نیا PIN لگ گیا'); render(); break; }
       case 'delStu': if (twoTap('ds')) { await DEL('/api/students/' + id); toast('طالب علم خارج'); go('students'); } break;
-      case 'backupNow': if (DESK) await dailyBackup(true); else { const r = await fetchRetry('/api/backup', { headers: { authorization: 'Bearer ' + token } }, 2); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `${me.school.slug || 'school-' + me.school.id}-${today()}.json`; a.click(); toast('بیک اپ فائل ڈاؤن لوڈ ہو گئی'); } break;
+      case 'backupNow': if (DESK) await dailyBackup(true); else if (window.zahiPhone?.saveText) { const r = await fetchRetry('/api/backup', { headers: { authorization: 'Bearer ' + token } }, 2); toast('محفوظ: ' + await window.zahiPhone.saveText(`school-${me.school.id}-${today()}.json`, await r.text())); } else { const r = await fetchRetry('/api/backup', { headers: { authorization: 'Bearer ' + token } }, 2); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `${me.school.slug || 'school-' + me.school.id}-${today()}.json`; a.click(); toast('بیک اپ فائل ڈاؤن لوڈ ہو گئی'); } break;
       case 'doRestore': if (twoTap('rs')) { armed = ''; await restoreRun(); } break;
       case 'clrProbs': ls.set('zqp', []); offBar(); go(HOME[role()]); break;
       case 'pay': await POST('/api/fees/pay', { student_id: +id, month: P.m || me.months[0] }); toast('فیس وصول'); render(); break;
@@ -1110,6 +1280,7 @@ document.addEventListener('submit', e => {
       case 'slugf': await POST('/api/super/schools/' + f.dataset.id, { slug: v.slug }); toast('لنک محفوظ'); render(); break;
       case 'incf': await POST('/api/incomes', { ...v, id: f.dataset.id ? +f.dataset.id : undefined }); toast(f.dataset.id ? 'محفوظ ہو گیا' : 'آمدنی درج ہو گئی'); P.ie = null; render(); break;
       case 'lf': { const r = await POST('/api/login', v); setToken(r.token); if (OFF) cacheClear(); await loadMe(); dailyBackup(); warmCache(); S = {}; go(HOME[role()]); refreshBadges(); break; }
+      case 'cnf': await lanConnect(lanUrl(v.addr)); break;
       case 'suf': await POST('/api/setup', v); toast('اسکول بن گیا — اب لاگ ان کریں'); go('login'); break;
       case 'stf': { const r = await POST('/api/students', { ...v, id: P.id ? +P.id : undefined, class_id: +v.class_id }); toast('محفوظ ہو گیا'); setCls(v.class_id); go('stuView', { id: r.id, pin: r.pin, sib: r.sibling }); break; }
       case 'cmf': await POST(`/api/students/${P.id}/comment`, v); toast('تبصرہ محفوظ'); break;
@@ -1152,10 +1323,11 @@ async function doInstall() {
     m.hidden = false;
   }
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(r => r.update()).catch(() => {});
+if (!LAN && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(r => r.update()).catch(() => {});
 // Always run the newest version: if the server has a newer one, drop old saved app files and reload once.
 (async () => {
   try {
+    if (LAN) return;
     const r = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' }); const v = (await r.json()).v;
     if (v && v !== APP_VERSION && sessionStorage.getItem('zv') !== v) {
       sessionStorage.setItem('zv', v);
@@ -1166,7 +1338,9 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').the
   } catch (e) {}
 })();
 (async () => {
-  try { brand = await GET('/api/brand'); applyColor(); } catch (e) {}
+  if (LANPHONE && !BASE()) { view = 'connect'; render(); return; }
+  if (LAN && !LANPHONE) { try { LANINFO = await (await fetch('/api/lan/info')).json(); } catch (e) {} }
+  try { brand = await GET('/api/brand'); applyColor(); if (LANPHONE && brand) ls.set('zbrand', brand); } catch (e) { if (LANPHONE) brand = ls.get('zbrand', null); }
   if (token) { try { await loadMe(); view = HOME[role()]; refreshBadges(); dailyBackup(); warmCache(); } catch (e) { if (!e.net) { setToken(null); me = null; } } }
   if (OFF) { offBar(); if (qGet().length) syncNow(); }
   render();

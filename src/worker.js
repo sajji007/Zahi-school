@@ -68,6 +68,8 @@ const MIGRATIONS = [
 // school.zahi.pk (and anything else) is the shared door for every school.
 const SHARED_HOSTS = new Set(['school', 'www', 'localhost', '127']);
 async function hostSchool(db, url) {
+  // School's own laptop (LAN/offline version): there is exactly one school.
+  if (globalThis.ZAHI_LOCAL) return db.prepare('SELECT id, name, color, logo FROM schools ORDER BY id LIMIT 1').first();
   const sub = url.hostname.split('.')[0].toLowerCase();
   if (SHARED_HOSTS.has(sub) || !url.hostname.includes('.')) return null;
   return db.prepare('SELECT id, name, color, logo FROM schools WHERE slug = ?').bind(sub).first();

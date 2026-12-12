@@ -1,0 +1,12 @@
+{
+  "name": "zahi-school-lan-build",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Builds Zahi School LAN (Windows server program + Android app) from the online code",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "@fontsource/noto-nastaliq-urdu": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "sql.js": "^1.12.0"
+  }
+}

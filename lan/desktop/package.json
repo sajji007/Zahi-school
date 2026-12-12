@@ -1,0 +1,18 @@
+{
+  "name": "zahi-school-lan",
+  "productName": "Zahi School LAN",
+  "version": "1.0.0",
+  "description": "Zahi School — school computer (server for phones on the school WiFi)",
+  "author": "Zahi Apps",
+  "main": "main.js",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "33.4.11", "electron-builder": "25.1.8" },
+  "build": {
+    "appId": "pk.zahi.school.lan",
+    "productName": "Zahi School LAN",
+    "directories": { "buildResources": "build", "output": "dist" },
+    "files": ["main.js", "preload.js", "license.js", "license.html", "server/**", "www/**", "build/icon.png"],
+    "win": { "icon": "build/icon.ico", "artifactName": "ZahiSchoolLAN-Setup-${version}.${ext}" },
+    "nsis": { "oneClick": false, "perMachine": true, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Zahi School LAN", "include": "installer.nsh" }
+  }
+}
