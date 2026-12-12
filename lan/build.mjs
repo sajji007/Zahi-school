@@ -33,8 +33,8 @@ cp(path.join(fdir, 'files', 'noto-nastaliq-urdu-arabic-400-normal.woff2'), path.
 cp(path.join(fdir, 'files', 'noto-nastaliq-urdu-arabic-700-normal.woff2'), path.join(www, 'fonts', 'nastaliq-700.woff2'));
 let html = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
 html = html.replace(/<link rel="preconnect"[^>]*>\n?/, '').replace(/<link href="https:\/\/fonts\.googleapis\.com[^>]*>/, '<link rel="stylesheet" href="/fonts/fonts.css">')
-  .replace(/<link rel="manifest"[^>]*>\n?/, '').replace('<script src="/en.js', '<script src="/lan.js"></script>\n<script src="/en.js');
-if (!html.includes('/lan.js')) throw new Error('lan.js not injected');
+  .replace(/<link rel="manifest"[^>]*>\n?/, '').replace(/(<link rel="stylesheet" href="\/style\.css[^"]*">)/, '$1\n<link rel="stylesheet" href="/campus.css">').replace('<script src="/en.js', '<script src="/lan.js"></script>\n<script src="/en.js');
+if (!html.includes('/lan.js') || !html.includes('/campus.css')) throw new Error('lan.js / campus.css not injected');
 fs.writeFileSync(path.join(www, 'index.html'), html);
 
 // 2. server: the same worker code + a SQLite file instead of Cloudflare D1

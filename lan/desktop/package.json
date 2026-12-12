@@ -1,7 +1,7 @@
 {
   "name": "zahi-school-lan",
   "productName": "Zahi School LAN",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zahi School — school computer (server for phones on the school WiFi)",
   "author": "Zahi Apps",
   "main": "main.js",

@@ -1,4 +1,4 @@
-const APP_VERSION = '5.8';
+const APP_VERSION = '5.9';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -164,7 +164,49 @@ function shrinkImage(file) {
     r.onerror = no; r.readAsDataURL(file);
   });
 }
-function applyColor() { const c = me?.school?.color || brand?.color || '#1D4ED8'; document.documentElement.style.setProperty('--acc', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
+// ---- colour themes (Campus look; each device keeps its own choice) ----
+const THEMED = !!getComputedStyle(document.documentElement).getPropertyValue('--c1').trim();
+const THEMES = [
+  ['campus', '4 رنگ — کیمپس (نیلا، سنہرا، سبز، گلابی)', ['#1D4ED8', '#F59E0B', '#16A34A', '#DB2777'], '#0B2A6B'],
+  ['rainbow', '4 رنگ — قوسِ قزح', ['#E11D48', '#F59E0B', '#0D9488', '#7C3AED'], '#3B0764'],
+  ['garden', '4 رنگ — باغ', ['#15803D', '#EAB308', '#0EA5E9', '#F97316'], '#14532D'],
+  ['royal', '3 رنگ — شاہی', ['#6D28D9', '#DB2777', '#F59E0B'], '#2E1065'],
+  ['ocean', '3 رنگ — سمندر', ['#0369A1', '#0D9488', '#F59E0B'], '#082F49'],
+  ['sunset', '3 رنگ — شام', ['#EA580C', '#DB2777', '#7C3AED'], '#431407'],
+  ['bluegold', '2 رنگ — نیلا اور سنہرا', ['#1D4ED8', '#F59E0B'], '#0B2A6B'],
+  ['greengold', '2 رنگ — سبز اور سنہرا', ['#15803D', '#EAB308'], '#14532D'],
+  ['maroon', '2 رنگ — مہرون اور سنہرا', ['#9F1239', '#D97706'], '#4C0519'],
+  ['tealorange', '2 رنگ — فیروزی اور نارنجی', ['#0F766E', '#EA580C'], '#042F2E'],
+  ['purplepink', '2 رنگ — جامنی اور گلابی', ['#7C3AED', '#EC4899'], '#2E1065'],
+  ['blue', '1 رنگ — نیلا', ['#1D4ED8'], '#0B2A6B'],
+  ['green', '1 رنگ — سبز', ['#15803D'], '#14532D'],
+  ['purple', '1 رنگ — جامنی', ['#7C3AED'], '#2E1065'],
+  ['red', '1 رنگ — مہرون', ['#B91C1C'], '#450A0A'],
+  ['teal', '1 رنگ — فیروزی', ['#0F766E'], '#042F2E'],
+  ['charcoal', '1 رنگ — سیاہ / گرے', ['#334155'], '#0F172A'],
+  ['school', '1 رنگ — اسکول کا اپنا رنگ', null, null],
+];
+const shadeHex = (h, f) => { h = String(h).replace('#', ''); if (h.length === 3) h = h.replace(/./g, c => c + c); let [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); [r, g, b] = [r, g, b].map(c => Math.round(f < 0 ? c * (1 + f) : c + (255 - c) * f)); return '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join(''); };
+function themeId() { try { return localStorage.getItem('zth') || 'campus'; } catch (e) { return 'campus'; } }
+function applyTheme() {
+  if (!THEMED) return;
+  const t = THEMES.find(x => x[0] === themeId()) || THEMES[0], st = document.documentElement.style;
+  const sc = me?.school?.color || brand?.color || '#1D4ED8';
+  const cols = t[2] || [sc], navy = t[3] || shadeHex(sc, -.55);
+  for (let i = 0; i < 4; i++) { const c = cols[i % cols.length]; st.setProperty('--c' + (i + 1), c); st.setProperty('--c' + (i + 1) + 'd', shadeHex(c, -.3)); }
+  st.setProperty('--navy', navy); st.setProperty('--c1l', shadeHex(cols[0], .35)); st.setProperty('--acc', cols[0]); st.setProperty('--acc2', cols[0]); st.setProperty('--soft', shadeHex(cols[0], .88));
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = navy;
+}
+function themePicker() {
+  let m = document.getElementById('thBox');
+  if (!m) { m = document.createElement('div'); m.id = 'thBox'; m.className = 'modal'; document.body.appendChild(m); }
+  const cur = themeId(), groups = ['4 رنگ', '3 رنگ', '2 رنگ', '1 رنگ'];
+  m.innerHTML = `<div class="card" style="gap:10px;max-width:560px;width:100%;max-height:90vh;overflow:auto"><b style="font-size:17px">🎨 رنگ / تھیم چنیں</b><span class="note">یہ پسند صرف اس موبائل / کمپیوٹر پر لگے گی۔</span>
+  ${groups.map(g => `<b style="font-size:14px;margin-top:4px">${g}</b><div class="thgrid">${THEMES.filter(t => t[1].startsWith(g)).map(t => { const cols = t[2] || [me?.school?.color || '#1D4ED8']; return `<button class="thopt${t[0] === cur ? ' on' : ''}" data-act="setTheme" data-v="${t[0]}"><span class="sw">${cols.map(c => `<i style="background:${c}"></i>`).join('')}</span>${esc(t[1].split('— ')[1])}</button>`; }).join('')}</div>`).join('')}
+  <button class="btn o sm" onclick="this.closest('.modal').hidden=true">بند کریں</button></div>`;
+  m.hidden = false;
+}
+function applyColor() { if (THEMED) { applyTheme(); return; } const c = me?.school?.color || brand?.color || '#1D4ED8'; document.documentElement.style.setProperty('--acc', c); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c; }
 
 // Mobile networks drop requests now and then: wait up to 25s, and retry twice before giving up.
 async function fetchRetry(path, opt, tries = 4, wait = 12000) {
@@ -1172,6 +1214,8 @@ document.addEventListener('click', e => {
     switch (a) {
       case 'retry': render(); break;
       case 'waimg': await sendNotice(id); break;
+      case 'theme': themePicker(); break;
+      case 'setTheme': try { localStorage.setItem('zth', b.dataset.v); } catch (e) {} applyTheme(); themePicker(); toast('تھیم بدل گئی'); break;
       case 'lanScan': { P.scan = 'تلاش ہو رہی ہے…'; render(); const b2 = await lanScan(n => { P.scan = 'تلاش ہو رہی ہے… ' + n; render(); }); if (b2) { P.scan = ''; await lanConnect(b2); } else { P.scan = 'کمپیوٹر نہیں ملا۔ وائی فائی چیک کریں یا پتا خود لکھیں۔'; render(); } break; }
       case 'install': await doInstall(); break;
       case 'iosClose': document.getElementById('iosInst').hidden = true; break;
@@ -1338,6 +1382,7 @@ if (!LAN && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.
   } catch (e) {}
 })();
 (async () => {
+  if (THEMED) { applyTheme(); const tb = document.getElementById('thBtn'); if (tb) tb.hidden = false; }
   if (LANPHONE && !BASE()) { view = 'connect'; render(); return; }
   if (LAN && !LANPHONE) { try { LANINFO = await (await fetch('/api/lan/info')).json(); } catch (e) {} }
   try { brand = await GET('/api/brand'); applyColor(); if (LANPHONE && brand) ls.set('zbrand', brand); } catch (e) { if (LANPHONE) brand = ls.get('zbrand', null); }

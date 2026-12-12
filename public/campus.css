@@ -1,0 +1,123 @@
+/* Zahi School — "Campus Academy" theme, 4 colours: blue, gold, green, pink.
+   Loaded after style.css. Blue is the main colour; the other three take turns on cards,
+   quick buttons and bars so every screen is colourful but tidy. */
+:root{
+  --c1:#1D4ED8;--c2:#F59E0B;--c3:#16A34A;--c4:#DB2777;
+  --c1d:#1E3A8A;--c2d:#B45309;--c3d:#14532D;--c4d:#9D174D;
+  --navy:#0B2A6B;--c1l:#0EA5E9;
+  --acc:#1D4ED8;--acc2:#1D4ED8;--acc-d:#0B2A6B;--soft:#EAF0FF;
+  --bg:#F3F6FC;--card:#FFFFFF;--line:#E6ECF5;--ink:#0F1E3D;--mut:#5B6B85;
+  --good:#16A34A;--bad:#DC2626;
+  --r:18px;--sh:0 10px 26px rgba(11,42,107,.08);
+  color-scheme:light;
+}
+body{background:var(--bg);color:var(--ink)}
+
+/* ---------- header: blue campus band ---------- */
+header{background:linear-gradient(120deg,var(--navy),var(--c1) 60%,var(--c1l));color:#fff;border:0;border-radius:0 0 26px 26px;padding:16px 18px 22px;box-shadow:0 12px 28px rgba(11,42,107,.25)}
+header h1{color:#fff}
+header small{color:rgba(255,255,255,.85)}
+.hb{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:12px}
+.hb.lang{color:#fff;background:var(--c2);border-color:var(--c2);box-shadow:0 4px 0 var(--c2d)}
+header:after{content:'';display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:-2px;width:120px;height:58px;opacity:.95;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 200'%3E%3Crect x='60' y='80' width='300' height='120' fill='%23F8FAFC'/%3E%3Cpolygon points='40,84 210,10 380,84' fill='%23F59E0B'/%3E%3Crect x='185' y='120' width='50' height='80' fill='%231D4ED8'/%3E%3Ccircle cx='210' cy='55' r='16' fill='%23fff' stroke='%231D4ED8' stroke-width='4'/%3E%3Crect x='85' y='100' width='34' height='28' rx='4' fill='%2393C5FD'/%3E%3Crect x='135' y='100' width='34' height='28' rx='4' fill='%2393C5FD'/%3E%3Crect x='255' y='100' width='34' height='28' rx='4' fill='%2393C5FD'/%3E%3Crect x='305' y='100' width='34' height='28' rx='4' fill='%2393C5FD'/%3E%3Crect x='85' y='150' width='34' height='28' rx='4' fill='%2393C5FD'/%3E%3Crect x='135' y='150' width='34' height='28' rx='4' fill='%2393C5FD'/%3E%3Crect x='255' y='150' width='34' height='28' rx='4' fill='%2393C5FD'/%3E%3Crect x='305' y='150' width='34' height='28' rx='4' fill='%2393C5FD'/%3E%3C/svg%3E") no-repeat bottom/contain}
+header{position:sticky}
+header>*{position:relative;z-index:1}
+
+/* ---------- cards ---------- */
+.card,.row,.tbl,.paper{background:var(--card);border:0;border-radius:var(--r);box-shadow:var(--sh)}
+.card{padding:16px 20px}
+.row{border-radius:14px;padding:8px 16px}
+button.row:hover{background:#F7F9FE;transform:translateY(-1px)}
+.h2{color:var(--navy);font-weight:800}
+.card b[style*="font-size:14px"],.card>b:first-child{color:var(--navy)}
+
+/* number cards: white with a coloured top edge and number */
+.stat{position:relative;border-top:6px solid var(--k,var(--c1));padding:16px 18px 14px}
+.stat b{font-size:28px;font-weight:800;letter-spacing:-.3px}
+.stat span{color:var(--mut);font-size:13px}
+.grid2 > .stat:nth-child(4n+1),.g-auto > .stat:nth-child(4n+1){--k:var(--c1)}
+.grid2 > .stat:nth-child(4n+2),.g-auto > .stat:nth-child(4n+2){--k:var(--c2)}
+.grid2 > .stat:nth-child(4n+3),.g-auto > .stat:nth-child(4n+3){--k:var(--c3)}
+.grid2 > .stat:nth-child(4n+4),.g-auto > .stat:nth-child(4n+4){--k:var(--c4)}
+.stat:hover{transform:translateY(-2px);box-shadow:0 16px 32px rgba(11,42,107,.12)}
+.stat,.tile,.btn,.row{transition:transform .15s ease,box-shadow .15s ease}
+
+/* ---------- quick buttons: solid colour, raised 3D ---------- */
+.tiles{gap:14px}
+.tile{border:0;border-radius:20px;color:#fff;font-weight:700;padding:16px 8px 14px;background:linear-gradient(160deg,var(--t),var(--td));box-shadow:0 7px 0 var(--td),0 14px 22px rgba(11,42,107,.18)}
+.tile .ic{width:44px;height:44px;padding:10px;border-radius:14px;color:#fff;background:rgba(255,255,255,.2);box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
+.tile:nth-child(4n+1){--t:var(--c1);--td:var(--c1d)}.tile:nth-child(4n+2){--t:var(--c2);--td:var(--c2d)}
+.tile:nth-child(4n+3){--t:var(--c3);--td:var(--c3d)}.tile:nth-child(4n+4){--t:var(--c4);--td:var(--c4d)}
+.tile:hover{transform:translateY(-3px)}
+.tile:active{transform:translateY(4px);box-shadow:0 3px 0 var(--td),0 6px 12px rgba(11,42,107,.15)}
+.tile .badge{background:#fff;color:var(--td)}
+
+/* ---------- buttons ---------- */
+.btn{border:0;border-radius:14px;background:linear-gradient(160deg,var(--c1),var(--c1d));color:#fff;font-weight:700;box-shadow:0 5px 0 var(--navy),0 10px 18px rgba(29,78,216,.25)}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 var(--navy)}
+.btn.o{background:#fff;color:var(--c1);border:2px solid var(--c1);box-shadow:0 4px 0 #C7D4F5}
+.btn.r{background:#fff;color:var(--bad);border:2px solid var(--bad);box-shadow:0 4px 0 #F5C2C2}
+.wa{border-radius:12px;box-shadow:0 4px 0 #15803D}
+.chip{border-radius:12px;border:1.5px solid var(--line);background:#fff}
+.chip.on{background:var(--c2);border-color:var(--c2);color:#fff;box-shadow:0 3px 0 var(--c2d)}
+input,select,textarea{border-radius:12px;background:#F7F9FE;border:1.5px solid var(--line)}
+input:focus,select:focus,textarea:focus{border-color:var(--c1);box-shadow:0 0 0 4px rgba(29,78,216,.14)}
+
+/* bars in the four colours */
+.bar{height:10px;border-radius:6px;background:#EEF2F8}
+.bar i{border-radius:6px;background:linear-gradient(90deg,var(--c1),var(--c1l))}
+.row:nth-of-type(4n+2) .bar i{background:linear-gradient(90deg,var(--c2),#FBBF24)}
+.row:nth-of-type(4n+3) .bar i{background:linear-gradient(90deg,var(--c3),#4ADE80)}
+.row:nth-of-type(4n+4) .bar i{background:linear-gradient(90deg,var(--c4),#F472B6)}
+.pill.ok,.ok{background:#DCFCE7;color:#166534}
+
+/* ---------- phone bottom bar ---------- */
+nav#nav{background:#fff;border:0;box-shadow:0 -8px 24px rgba(11,42,107,.08)}
+nav#nav button.on{color:var(--c1);font-weight:800}
+nav#nav button.on svg{background:var(--soft);border-radius:10px;padding:3px;width:30px;height:26px}
+
+/* ---------- laptop ---------- */
+@media (min-width:900px){
+  header{background:linear-gradient(120deg,var(--navy),var(--c1) 60%,var(--c1l));color:#fff;border-radius:0 0 30px 30px;padding:18px 28px 26px;box-shadow:0 12px 30px rgba(11,42,107,.22);border:0}
+  header:after{display:block;width:170px;height:80px}
+  header h1{font-size:24px;color:#fff}
+  header small{color:rgba(255,255,255,.85)}
+  .hb{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.28)}
+  .hb.lang{background:var(--c2);border-color:var(--c2);color:#fff}
+  aside{background:linear-gradient(180deg,var(--navy),color-mix(in srgb,var(--navy) 70%,var(--c1)));border:0;color:#fff;padding:16px 12px}
+  aside .brand{border-bottom:1px solid rgba(255,255,255,.14)}
+  aside .brand b{color:#fff}aside .brand span{color:rgba(255,255,255,.65)}
+  aside .logo{background:var(--c2);border-radius:14px;box-shadow:0 4px 0 var(--c2d)}
+  aside .sec{color:rgba(255,255,255,.5)}
+  aside button{color:rgba(255,255,255,.86);border-radius:12px}
+  aside button svg{color:rgba(255,255,255,.75)}
+  aside button:hover{background:rgba(255,255,255,.08)}
+  aside button.on{background:var(--c2);color:#fff;font-weight:800;box-shadow:0 4px 0 var(--c2d)}
+  aside button.on svg{color:#fff}
+  aside .ver{color:rgba(255,255,255,.6)}aside .ver b{color:#FDE68A}
+  main{padding:24px 28px 40px}
+  .tiles{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+
+/* ---------- login ---------- */
+body.auth{background:linear-gradient(180deg,var(--navy) 0,var(--c1) 300px,var(--bg) 300px)}
+body.auth header{background:transparent;box-shadow:none;color:#fff}
+body.auth header:after{display:none}
+body.auth header h1,body.auth header small{color:#fff}
+body.auth .hero p{color:rgba(255,255,255,.9)}
+body.auth .hero .lg{background:var(--c2);box-shadow:0 8px 0 var(--c2d),0 18px 30px rgba(0,0,0,.25)}
+body.auth main .card{border-radius:22px;box-shadow:0 24px 50px rgba(11,42,107,.18)}
+body.auth .hb{background:var(--c2);color:#fff;border-color:var(--c2)}
+
+/* offline bar in gold */
+#offBar{background:var(--c2)!important;color:#1F1300!important}
+@media print{header:after{display:none}header{background:none!important;box-shadow:none}.tile{box-shadow:none}}
+
+/* theme picker */
+.thgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.thopt{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:10px 12px;border-radius:14px;border:2px solid var(--line);background:#fff;cursor:pointer;font:inherit;font-size:13px;color:var(--ink);text-align:start}
+.thopt .sw{display:flex;gap:4px}.thopt .sw i{width:26px;height:26px;border-radius:8px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.thopt.on{border-color:var(--c1);box-shadow:0 0 0 4px var(--soft)}
+#thBtn{font-size:18px;min-width:44px}
