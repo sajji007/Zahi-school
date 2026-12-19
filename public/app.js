@@ -444,7 +444,7 @@ function navR() {
   n.innerHTML = BOTTOM[role()].map(k => `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0].split(' ')[0]}${b(k)}</button>`).join('');
   side.innerHTML = `<div class="brand">${logoImg(44) || `<div class="logo">${esc(school().trim()[0] || 'ز')}</div>`}<div><b>${esc(school())}</b><span>${esc(me.user.name)} · ${ROLE_NAME[role()]}</span></div></div>`
     + MENU[role()].map(k => (SEC[k] ? `<div class="sec">${SEC[k]}</div>` : '') + `<button data-go="${k}" class="${k === cur ? 'on' : ''}">${icon(MOD[k][1])}${MOD[k][0]}${b(k)}</button>`).join('')
-    + `<button data-act="logout">${icon('out')}لاگ آؤٹ</button><div class="ver">Zahi School · ورژن ${APP_VERSION}${LAN && !LANPHONE && LANINFO?.addresses?.length ? `<br>موبائل کے لیے پتا: <b class="num" dir="ltr">${esc(LANINFO.addresses[0])}</b>` : ''}</div>`;
+    + `<button data-act="logout">${icon('out')}لاگ آؤٹ</button><div class="ver">Zahi School · ورژن ${LAN && LANINFO?.version ? LANINFO.version : APP_VERSION}${LAN && !LANPHONE && LANINFO?.addresses?.length ? `<br>موبائل کے لیے پتا: <b class="num" dir="ltr">${esc(LANINFO.addresses[0])}</b>` : ''}</div>`;
   h.hidden = false; h.innerHTML = icon('out'); h.setAttribute('aria-label', 'لاگ آؤٹ'); h.dataset.act = 'logout';
   const sb = $('#sBtn'); if (sb) { sb.hidden = !['admin', 'accountant'].includes(role()); if (!sb.innerHTML) sb.innerHTML = icon('search'); }
 }

@@ -5,14 +5,68 @@ const { app, BrowserWindow, Menu, shell, dialog, ipcMain, clipboard, nativeImage
 const path = require('path');
 const fs = require('fs');
 const { startServer } = require('./server/server');
-const { createLicense } = require('./license');
+const zlib = require('zlib');
+const crypto = require('crypto');
+const { createLicense, PUBLIC_KEY } = require('./license');
+
+// ---- small update files (.zsu): the program is installed once; later updates replace only the
+// school app files and the server logic, kept in the user's data folder. They are signed by
+// Zahi Apps, so only genuine updates can be installed. ----
+const updDir = () => path.join(app.getPath('userData'), 'update');
+const verNum = v => String(v || '0').split('.').map(n => parseInt(n, 10) || 0);
+const verCmp = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+function activeUpdate() {
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(updDir(), 'manifest.json'), 'utf8'));
+    if (verCmp(m.v, app.getVersion()) > 0 && fs.existsSync(path.join(updDir(), 'files'))) return m;
+  } catch {}
+  return null;
+}
+const currentVersion = () => (activeUpdate() || { v: app.getVersion() }).v;
+function readUpdate(file) {
+  const box = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const payload = Buffer.from(box.p, 'base64');
+  if (!crypto.verify(null, payload, PUBLIC_KEY, Buffer.from(box.s, 'base64'))) throw new Error('یہ فائل زاہی ایپس کی اصل اپڈیٹ نہیں');
+  const d = JSON.parse(zlib.gunzipSync(payload).toString('utf8'));
+  if (d.app !== 'zahi-school-lan') throw new Error('یہ فائل Zahi School LAN کی نہیں');
+  return d;
+}
+function installUpdate(file) {
+  const d = readUpdate(file);
+  if (verCmp(d.v, currentVersion()) <= 0) throw new Error(`یہ ورژن (${d.v}) پہلے سے لگا ہے یا پرانا ہے — موجودہ ورژن ${currentVersion()}`);
+  if (d.min && verCmp(app.getVersion(), d.min) < 0) throw new Error(`اس اپڈیٹ کے لیے پہلے پورا پروگرام ${d.min} انسٹال کریں`);
+  const tmp = updDir() + '.new';
+  fs.rmSync(tmp, { recursive: true, force: true });
+  for (const [rel, b64] of Object.entries(d.files)) {
+    if (!/^(www|server)\/[A-Za-z0-9._\/-]+$/.test(rel) || rel.includes('..')) throw new Error('غلط فائل: ' + rel);
+    const out = path.join(tmp, 'files', rel);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, Buffer.from(b64, 'base64'));
+  }
+  fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify({ v: d.v, notes: d.notes || '', at: new Date().toISOString() }));
+  if (srv) srv.db.save();
+  dbBackup(true);
+  fs.rmSync(updDir() + '.old', { recursive: true, force: true });
+  if (fs.existsSync(updDir())) fs.renameSync(updDir(), updDir() + '.old');
+  fs.renameSync(tmp, updDir());
+  return d;
+}
+async function pickUpdate() {
+  const r = await dialog.showOpenDialog(win, { title: 'اپڈیٹ فائل چنیں', filters: [{ name: 'Zahi School Update', extensions: ['zsu'] }], properties: ['openFile'] });
+  if (r.canceled || !r.filePaths[0]) return;
+  try {
+    const d = installUpdate(r.filePaths[0]);
+    await dialog.showMessageBox(win, { type: 'info', message: `اپڈیٹ ${d.v} لگ گئی`, detail: (d.notes ? d.notes + '\n\n' : '') + 'پروگرام دوبارہ کھل رہا ہے۔ آپ کا ڈیٹا اور لائسنس محفوظ ہیں۔' });
+    app.isQuitting = true; app.relaunch(); app.exit(0);
+  } catch (e) { dialog.showMessageBox(win, { type: 'error', message: 'اپڈیٹ نہیں لگ سکی', detail: e.message }); }
+}
 
 const PORT = 8787;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 let win, srv, lic;
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', (e, argv) => { const z = argv.find(a => /\.zsu$/i.test(a)); if (z && win) { try { const d = installUpdate(z); dialog.showMessageBoxSync(win, { message: `اپڈیٹ ${d.v} لگ گئی`, detail: 'پروگرام دوبارہ کھل رہا ہے۔' }); app.isQuitting = true; app.relaunch(); app.exit(0); } catch (er) { dialog.showMessageBox(win, { type: 'error', message: 'اپڈیٹ نہیں لگ سکی', detail: er.message }); } return; } if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 const dataDir = () => path.join(app.getPath('userData'), 'data');
 const backupDir = () => path.join(app.getPath('documents'), 'Zahi School Backup');
@@ -90,6 +144,8 @@ function menu() {
       { label: 'ابھی بیک اپ بنائیں', accelerator: 'Ctrl+B', click: () => { const f = dbBackup(true); win.webContents.send('backup-now'); dialog.showMessageBox(win, { message: f ? 'بیک اپ محفوظ ہو گیا' : 'بیک اپ نہیں بن سکا', detail: f || '' }); } },
       { label: 'بیک اپ فولڈر کھولیں', click: () => { fs.mkdirSync(backupDir(), { recursive: true }); shell.openPath(backupDir()); } },
       { label: 'لائسنس', click: () => showLicense() },
+      { label: 'اپڈیٹ لگائیں (فائل سے)…', accelerator: 'Ctrl+U', click: () => pickUpdate() },
+      { label: 'ورژن', click: () => dialog.showMessageBox(win, { message: 'Zahi School LAN', detail: `ورژن ${currentVersion()}\nپروگرام ${app.getVersion()}\nمشین کوڈ ${lic.code}` }) },
       { type: 'separator' },
       { label: 'بند کریں', click: () => app.quit() },
     ] },
@@ -99,8 +155,18 @@ function menu() {
 
 app.whenReady().then(async () => {
   lic = createLicense(path.join(app.getPath('userData'), 'license.json'));
+  // started by double-clicking an update file (.zsu)
+  const z0 = process.argv.slice(1).find(x => /\.zsu$/i.test(x));
+  if (z0) {
+    try { const d = installUpdate(z0); dialog.showMessageBoxSync({ type: 'info', title: 'Zahi School', message: `اپڈیٹ ${d.v} لگ گئی`, detail: (d.notes ? d.notes + '\n\n' : '') + 'آپ کا ڈیٹا اور لائسنس محفوظ ہیں۔' }); }
+    catch (e) { dialog.showMessageBoxSync({ type: 'error', title: 'Zahi School', message: 'اپڈیٹ نہیں لگ سکی', detail: e.message }); }
+    app.relaunch({ args: process.argv.slice(1).filter(x => !/\.zsu$/i.test(x)) }); app.exit(0); return;
+  }
   try {
-    srv = await startServer({ dataDir: dataDir(), wwwDir: path.join(__dirname, 'www'), port: PORT, wasmFile: path.join(__dirname, 'server', 'sql-wasm.wasm'), license: () => lic.status() });
+    const up = activeUpdate(), uf = p => path.join(updDir(), 'files', p);
+    const wwwDirs = up && fs.existsSync(uf('www')) ? [uf('www'), path.join(__dirname, 'www')] : [path.join(__dirname, 'www')];
+    const workerFile = up && fs.existsSync(uf('server/worker.cjs')) ? uf('server/worker.cjs') : path.join(__dirname, 'server', 'worker.cjs');
+    srv = await startServer({ dataDir: dataDir(), wwwDirs, workerFile, version: currentVersion(), port: PORT, wasmFile: path.join(__dirname, 'server', 'sql-wasm.wasm'), license: () => lic.status() });
   } catch (e) {
     dialog.showErrorBox('Zahi School', e.code === 'EADDRINUSE' ? 'Zahi School پہلے سے کھلا ہے (یا پورٹ 8787 کوئی اور پروگرام استعمال کر رہا ہے)۔' : 'سرور شروع نہیں ہو سکا: ' + e.message);
     app.quit(); return;

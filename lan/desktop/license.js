@@ -69,4 +69,4 @@ function createLicense(file) {
   }
   return { code, status, activate };
 }
-module.exports = { createLicense, machineCode, parse };
+module.exports = { createLicense, machineCode, parse, PUBLIC_KEY };

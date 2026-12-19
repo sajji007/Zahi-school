@@ -8,7 +8,6 @@ const os = require('os');
 const { openDb } = require('./d1');
 
 globalThis.ZAHI_LOCAL = true;
-const worker = require('./worker.cjs').default;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.ico': 'image/x-icon' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS', 'access-control-max-age': '86400', 'access-control-allow-private-network': 'true' };
@@ -34,6 +33,9 @@ const json = (res, data, status = 200) => { res.writeHead(status, { 'content-typ
  * opts: { dataDir, wwwDir, port, wasmFile, license: () => {ok, school, expired, ...} }
  */
 async function startServer(opts) {
+  // The school logic can come from an installed update (opts.workerFile) instead of the built-in copy.
+  const worker = require(opts.workerFile || './worker.cjs').default;
+  const wwwDirs = opts.wwwDirs || [opts.wwwDir];
   const dbFile = path.join(opts.dataDir, 'zahi-school.db');
   const db = await openDb(dbFile, opts.wasmFile);
   const env = { DB: db, SETUP_KEY: 'local', ASSETS: null };
@@ -50,7 +52,7 @@ async function startServer(opts) {
         const sc = await db.prepare('SELECT id, name, color FROM schools ORDER BY id LIMIT 1').first();
         return json(res, { app: 'zahi-school-lan', school: sc, time: Date.now() });
       }
-      if (url.pathname === '/api/lan/info') return json(res, { addresses: lanAddresses(), port: server.address().port, license: lic() });
+      if (url.pathname === '/api/lan/info') return json(res, { addresses: lanAddresses(), port: server.address().port, license: lic(), version: opts.version || '' });
 
       if (url.pathname.startsWith('/api/')) {
         const L = lic();
@@ -75,9 +77,15 @@ async function startServer(opts) {
       }
 
       // the app's own files
-      let f = path.normalize(path.join(opts.wwwDir, decodeURIComponent(url.pathname)));
-      if (!f.startsWith(path.normalize(opts.wwwDir))) { res.writeHead(403); return res.end(); }
-      if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(opts.wwwDir, 'index.html');
+      // updated files first, then the built-in ones
+      let f = null;
+      for (const dir of [...wwwDirs, null]) {
+        if (!dir) { f = null; break; }
+        const c = path.normalize(path.join(dir, decodeURIComponent(url.pathname)));
+        if (!c.startsWith(path.normalize(dir))) { res.writeHead(403); return res.end(); }
+        if (fs.existsSync(c) && !fs.statSync(c).isDirectory()) { f = c; break; }
+      }
+      if (!f) f = wwwDirs.map(d => path.join(d, 'index.html')).find(x => fs.existsSync(x));
       res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache', ...CORS });
       fs.createReadStream(f).pipe(res);
     } catch (e) {
