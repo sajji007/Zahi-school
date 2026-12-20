@@ -1,5 +1,6 @@
 // Zahi School — server (Cloudflare Worker + D1)
 import SCHEMA from '../schema.sql';
+import { registerModules, MODULE_MIGRATIONS } from './modules.js';
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -63,6 +64,7 @@ const MIGRATIONS = [
    'ALTER TABLE expenses ADD COLUMN user_id INTEGER', 'ALTER TABLE expenses ADD COLUMN salary_month TEXT'],
   // v6: per-user permissions (JSON list of module keys) and the school's WhatsApp message language
   ['ALTER TABLE users ADD COLUMN perms TEXT', 'ALTER TABLE schools ADD COLUMN msg_lang TEXT'],
+  ...MODULE_MIGRATIONS, // v7+: newer modules (src/modules.js)
 ];
 // A school's own address, e.g. apex.zahi.pk -> the school whose slug is "apex".
 // school.zahi.pk (and anything else) is the shared door for every school.
@@ -492,7 +494,7 @@ on('POST', '/api/fees/unpay', ADMIN, async ({ db, user, body }) => {
 });
 
 // --- backup: the whole school's data as one file (the desktop app saves one every day) ---
-const BACKUP_TABLES = ['classes', 'students', 'attendance', 'homework', 'tests', 'fees', 'announcements', 'timetable', 'expenses', 'staff_att', 'leaves', 'messages', 'incomes'];
+const BACKUP_TABLES = ['classes', 'students', 'attendance', 'homework', 'tests', 'fees', 'announcements', 'timetable', 'expenses', 'staff_att', 'leaves', 'messages', 'incomes', 'rec'];
 on('GET', '/api/backup', FIN, async ({ db, user }) => {
   const sid = user.school_id, q = (sql, ...b) => db.prepare(sql).bind(...b).all().then(r => r.results);
   const school = await db.prepare('SELECT * FROM schools WHERE id = ?').bind(sid).first();
@@ -903,6 +905,8 @@ on('GET', '/api/parent', ['parent'], async ({ db, user }) => {
   }
   return json({ kids: out, today: today() });
 });
+
+registerModules({ on, json, fail, today, thisMonth, PERMS });
 
 // ---------- main ----------
 export default {

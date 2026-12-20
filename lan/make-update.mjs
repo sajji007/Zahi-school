@@ -16,7 +16,7 @@ const add = (abs, rel) => { files[rel] = fs.readFileSync(abs).toString('base64')
 const walk = (dir, rel) => { for (const f of fs.readdirSync(dir)) { const a = path.join(dir, f), r = rel + '/' + f; if (fs.statSync(a).isDirectory()) { if (!['fonts', 'icons'].includes(f)) walk(a, r); } else add(a, r); } };
 walk(path.join(here, 'out/www'), 'www');
 add(path.join(here, 'out/desktop/server/worker.cjs'), 'server/worker.cjs');
-const min = JSON.parse(fs.readFileSync(path.join(here, 'desktop/package.json'), 'utf8')).version.split('.').slice(0, 2).join('.') + '.0';
+const min = '1.2.0'; // first program version that can install .zsu updates
 const payload = zlib.gzipSync(Buffer.from(JSON.stringify({ app: 'zahi-school-lan', v, min, notes, files })), { level: 9 });
 const sig = crypto.sign(null, payload, crypto.createPrivateKey(fs.readFileSync(keyFile)));
 const out = path.join(here, 'out', `ZahiSchoolLAN-Update-${v}.zsu`);

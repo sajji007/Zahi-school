@@ -1,4 +1,4 @@
-const APP_VERSION = '5.9';
+const APP_VERSION = '6.0';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -492,8 +492,8 @@ async function refreshBadges() {
 const IMGQ = new Map(); let imgSeq = 0;
 const waImg = (phone, kind, data, text, label) => { const k = 'i' + (++imgSeq); IMGQ.set(k, { phone, kind, data, text }); if (IMGQ.size > 400) IMGQ.delete(IMGQ.keys().next().value); return `<button type="button" class="wa" data-act="waimg" data-id="${k}">${label}</button>`; };
 const IL = {
-  ur: { receipt: 'فیس کی رسید', due: 'فیس کی یاد دہانی', absent: 'غیر حاضری کی اطلاع', result: 'رزلٹ کارڈ', no: 'رسید نمبر', date: 'تاریخ', student: 'طالب علم', father: 'والد', cls: 'کلاس', month: 'مہینہ', amount: 'رقم', paid: 'وصول ہو گئی', unpaid: 'ابھی باقی ہے', rs: 'روپے', subject: 'مضمون', got: 'حاصل', total: 'کل', grade: 'گریڈ', pct: 'فیصد', pos: 'پوزیشن', remark: 'ٹیچر کا تبصرہ', absentLine: 'آج اسکول میں غیر حاضر ہے', thanks: 'شکریہ', please: 'مہربانی فرما کر جلد جمع کروا دیں', sum: 'مجموعی', test: 'امتحان' },
-  en: { receipt: 'FEE RECEIPT', due: 'FEE REMINDER', absent: 'ABSENCE NOTICE', result: 'RESULT CARD', no: 'Receipt no', date: 'Date', student: 'Student', father: 'Father', cls: 'Class', month: 'Month', amount: 'Amount', paid: 'RECEIVED', unpaid: 'DUE', rs: 'Rs', subject: 'Subject', got: 'Marks', total: 'Total', grade: 'Grade', pct: 'Percent', pos: 'Position', remark: "Teacher's remarks", absentLine: 'is absent from school today', thanks: 'Thank you', please: 'Kindly pay it soon', sum: 'Total', test: 'Exam' },
+  ur: { receipt: 'فیس کی رسید', due: 'فیس کی یاد دہانی', absent: 'غیر حاضری کی اطلاع', result: 'رزلٹ کارڈ', no: 'رسید نمبر', date: 'تاریخ', student: 'طالب علم', father: 'والد', cls: 'کلاس', month: 'مہینہ', amount: 'رقم', paid: 'وصول ہو گئی', unpaid: 'ابھی باقی ہے', rs: 'روپے', subject: 'مضمون', got: 'حاصل', total: 'کل', grade: 'گریڈ', pct: 'فیصد', pos: 'پوزیشن', remark: 'ٹیچر کا تبصرہ', absentLine: 'آج اسکول میں غیر حاضر ہے', thanks: 'شکریہ', please: 'مہربانی فرما کر جلد جمع کروا دیں', sum: 'مجموعی', test: 'امتحان', sale: 'خریداری کی رسید', payslip: 'تنخواہ کی سلپ', item: 'چیز', qty: 'تعداد', price: 'قیمت', staff: 'اسٹاف', role: 'عہدہ', salary: 'تنخواہ', present: 'حاضر دن', absent: 'غیر حاضر / چھٹی', advance: 'ایڈوانس', net: 'ادا شدہ تنخواہ' },
+  en: { receipt: 'FEE RECEIPT', due: 'FEE REMINDER', absent: 'ABSENCE NOTICE', result: 'RESULT CARD', no: 'Receipt no', date: 'Date', student: 'Student', father: 'Father', cls: 'Class', month: 'Month', amount: 'Amount', paid: 'RECEIVED', unpaid: 'DUE', rs: 'Rs', subject: 'Subject', got: 'Marks', total: 'Total', grade: 'Grade', pct: 'Percent', pos: 'Position', remark: "Teacher's remarks", absentLine: 'is absent from school today', thanks: 'Thank you', please: 'Kindly pay it soon', sum: 'Total', test: 'Exam', sale: 'PURCHASE RECEIPT', payslip: 'SALARY SLIP', item: 'Item', qty: 'Qty', price: 'Price', staff: 'Staff', role: 'Role', salary: 'Salary', present: 'Days present', absent: 'Absent / leave', advance: 'Advance', net: 'Salary paid' },
 };
 async function drawNotice(kind, d) {
   const en = msgLang() === 'en', L = IL[en ? 'en' : 'ur'];
@@ -507,6 +507,8 @@ async function drawNotice(kind, d) {
   if (kind === 'receipt') { rows = [[L.no, d.no], [L.date, en ? d.date : fullD(d.date)], [L.student, d.name], [L.father, d.father], [L.cls, d.cls], [L.month, mon(d.m)]]; big = [L.amount, `${rs(d.amount)} ${L.rs}`, L.paid]; note = L.thanks; }
   if (kind === 'due') { rows = [[L.student, d.name], [L.father, d.father], [L.cls, d.cls], [L.month, mon(d.m)]]; big = [L.amount, `${rs(d.amount)} ${L.rs}`, L.unpaid]; note = L.please; }
   if (kind === 'absent') { rows = [[L.student, d.name], [L.father, d.father], [L.cls, d.cls], [L.date, en ? d.date : fullD(d.date)]]; note = `${d.name} ${L.absentLine}`; }
+  if (kind === 'sale') { rows = [[L.no, '#' + d.no], [L.date, en ? d.date : fullD(d.date)], [L.student, d.name], [L.cls, d.cls]]; d.tcols = [L.item, L.qty, L.price, L.amount]; table = (d.items || []).map(x => ({ cells: [x.name, x.qty, rs(x.price), rs(x.qty * x.price)] })); big = [L.amount, `${rs(d.total)} ${L.rs}`, L.paid]; note = L.thanks; }
+  if (kind === 'payslip') { rows = [[L.staff, d.name], [L.role, d.role], [L.month, mon(d.m)], [L.date, d.date ? (en ? d.date : fullD(d.date)) : '—'], [L.salary, rs(d.salary)], ...(d.present != null ? [[L.present, d.present], [L.absent, `${d.absent || 0} / ${d.leave || 0}`]] : []), ...(d.advance ? [[L.advance, rs(d.advance)]] : [])]; big = [L.net, `${rs(d.paid)} ${L.rs}`, L.paid]; }
   if (kind === 'result') { rows = [[L.student, d.name], [L.father, d.father], [L.cls, d.cls], [L.test, d.test]]; table = d.rows; big = [L.sum, `${d.got} / ${d.tot}`, `${d.pct ?? '—'}%  ·  ${L.pos} ${d.pos ?? '—'}`]; note = d.comment ? `${L.remark}: ${d.comment}` : null; }
   const fs = 34, rowH = Math.round(fs * lh) + 14, headH = 230;
   const H = headH + 40 + rows.length * rowH + (table ? (table.length + 1) * rowH + 30 : 0) + (big ? 200 : 0) + (note ? rowH * 2 : 0) + 120;
@@ -544,12 +546,12 @@ async function drawNotice(kind, d) {
     y += 20; const cols = en ? [PAD + 10, W - PAD - 420, W - PAD - 260, W - PAD - 100] : [W - PAD - 10, PAD + 420, PAD + 260, PAD + 100];
     x.fillStyle = C; x.fillRect(PAD, y - rowH / 2, W - 2 * PAD, rowH);
     x.fillStyle = '#fff'; font(700, fs - 2);
-    [L.subject, L.got, L.total, L.grade].forEach((t, i) => { x.textAlign = i ? 'center' : al; x.fillText(t, cols[i], y); });
+    (d.tcols || [L.subject, L.got, L.total, L.grade]).forEach((t, i) => { x.textAlign = i ? 'center' : al; x.fillText(t, cols[i], y); });
     y += rowH;
     table.forEach((r, j) => {
       if (j % 2) { x.fillStyle = '#F3F4F6'; x.fillRect(PAD, y - rowH / 2, W - 2 * PAD, rowH); }
       x.fillStyle = INK; font(400, fs - 2);
-      [r.subject, r.marks ?? '—', r.total, r.marks != null ? grade(r.marks / r.total * 100) : '—'].forEach((t, i) => { x.textAlign = i ? 'center' : al; x.fillText(i ? String(t) : fit(t, 380, 400, fs - 2), cols[i], y); });
+      (r.cells || [r.subject, r.marks ?? '—', r.total, r.marks != null ? grade(r.marks / r.total * 100) : '—']).forEach((t, i) => { x.textAlign = i ? 'center' : al; x.fillText(i ? String(t) : fit(t, 380, 400, fs - 2), cols[i], y); });
       y += rowH;
     });
   }
@@ -698,7 +700,7 @@ async students() {
 },
 async stuForm() {
   if (!classes().length) { head('نیا داخلہ'); return noClass(); }
-  const s = P.id ? await GET('/api/students/' + P.id) : { name: '', father: '', phone: '', class_id: curCls(), roll: '', fee: '', gender: '' };
+  const s = P.id ? await GET('/api/students/' + P.id) : { name: '', father: '', phone: '', class_id: curCls(), roll: '', fee: '', gender: '', ...(P.pre || {}) };
   head(P.id ? 'معلومات بدلیں' : 'نیا داخلہ');
   return `<form id="stf" class="card" style="gap:10px">
   <div class="grid2"><label class="f">طالب علم کا نام *<input name="name" required value="${esc(s.name)}"></label>
@@ -1185,6 +1187,482 @@ function resultText(s, tn) {
   return en ? trText(t) : urLines(t);
 }
 function loginMsg(s, pin) { return msg('parentLogin', { ...s, pin }); }
+// ================= newer modules (screens) =================
+// Front Desk, Complaints, Tasks, HR, Transport, Library, Stationery POS, Downloads, LMS, Datesheet,
+// Events, staff "My desk", teacher home, parent extras and the new dashboard.
+Object.assign(IP, {
+  front: 'M4 20h16M6 20v-6a6 6 0 0 1 12 0v6M12 8V5M10 5h4',
+  tool: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
+  tasks: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
+  hr: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M12 20a6 6 0 0 1 10 0',
+  bus: 'M5 17h14V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2zM5 11h14M7 20v-3M17 20v-3M8 14h.01M16 14h.01',
+  lib: 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l4 1-3 15-4-1z',
+  bag: 'M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2',
+  down: 'M12 3v12M7 10l5 5 5-5M4 19h16',
+  lms: 'M3 5h18v11H3zM8 20h8M12 16v4M10 8l5 2.5-5 2.5z',
+  exam: 'M6 3h9l4 4v14H6zM9 12h7M9 16h5M9 8h3',
+  desk: 'M3 10h18M5 10v10M19 10v10M8 6h8l1 4H7z',
+});
+Object.assign(MOD, {
+  front: ['فرنٹ ڈیسک', 'front'], complaints: ['شکایات', 'tool'], tasks: ['ٹاسک', 'tasks'], hr: ['HR اور تنخواہ', 'hr'],
+  transport: ['ٹرانسپورٹ', 'bus'], library: ['لائبریری', 'lib'], pos: ['اسٹیشنری / یونیفارم', 'bag'], downloads: ['ڈاؤن لوڈ سینٹر', 'down'],
+  lms: ['آن لائن سبق (LMS)', 'lms'], exams2: ['ڈیٹ شیٹ اور ایڈمٹ کارڈ', 'exam'], events: ['ایونٹس اور کیلنڈر', 'cal'],
+  myDesk: ['میرا ڈیسک', 'desk'], tHome: ['ہوم', 'home'],
+  pExam: ['ڈیٹ شیٹ', 'exam'], pLms: ['آن لائن سبق', 'lms'], pDown: ['ڈاؤن لوڈ', 'down'], pComplaint: ['شکایت', 'tool'],
+});
+// The new modules show in the LAN version first; the online site (school.zahi.pk) gets them after testing.
+const NEWMODS = !!LAN || (() => { try { return localStorage.getItem('zs_v6') === '1'; } catch (e) { return false; } })();
+if (NEWMODS) {
+MENU.admin = ['dash', 'front', 'students', 'att', 'staffAtt', 'marks', 'exams2', 'hw', 'tt', 'lms', 'library', 'fees', 'accounts', 'exp', 'pos', 'hr', 'transport', 'complaints', 'tasks', 'inbox', 'ann', 'events', 'downloads', 'reports', 'teachers', 'classes', 'settings', 'password'];
+MENU.teacher = ['tHome', 'att', 'hw', 'marks', 'tt', 'lms', 'exams2', 'library', 'downloads', 'reports', 'inbox', 'ann', 'myDesk', 'password'];
+MENU.accountant = ['accHome', 'fees', 'accounts', 'exp', 'pos', 'transport', 'front', 'students', 'myDesk', 'password'];
+MENU.parent = ['pHome', 'pHw', 'pResult', 'pFee', 'pTT', 'pExam', 'pLms', 'pDown', 'pLeave', 'pMsg', 'pComplaint', 'password'];
+BOTTOM.teacher = ['tHome', 'att', 'hw', 'marks', 'menu']; HOME.teacher = 'tHome';
+for (const k of Object.keys(SEC)) delete SEC[k];
+Object.assign(SEC, { dash: 'مین', students: 'طلبہ', marks: 'تعلیم', fees: 'مالیات', hr: 'انتظام', reports: 'رپورٹس اور سیٹنگز', tHome: 'مین', att: 'تعلیم', accHome: 'مین', pHome: 'مین', myDesk: 'اکاؤنٹ', password: 'اکاؤنٹ' });
+SEC.att = 'تعلیم'; // teacher menu
+}
+PERM_KEYS.push('front', 'complaints', 'tasks', 'hr', 'transport', 'library', 'pos', 'downloads', 'lms', 'exams2');
+Object.assign(PARENT_OF, { admitCards: 'exams2', posReceipt: 'pos' });
+
+// ---------- small helpers ----------
+const ST = { open: 'کھلا', follow: 'فالو اپ', progress: 'جاری', done: 'مکمل', pending: 'منتظر', ok: 'منظور', no: 'نامنظور', recovered: 'واپس', issued: 'جاری', returned: 'واپس', paid: 'ادا' };
+const stPill = s => `<span class="pill ${['done', 'ok', 'returned', 'recovered', 'paid'].includes(s) ? 'ok' : ['no'].includes(s) ? 'no' : ['open', 'pending', 'issued'].includes(s) ? 'lv' : 'in'}">${esc(ST[s] || s || '—')}</span>`;
+const dget = (o, k) => k.startsWith('data.') ? (o.data || {})[k.slice(5)] : o[k];
+const tabs = (list, cur, act = 'tab') => `<div class="chips tabs2">${list.map(([v, t]) => `<button class="chip${v === cur ? ' on' : ''}" data-act="${act}" data-v="${v}">${t}</button>`).join('')}</div>`;
+const field = (f, r) => {
+  const v = r ? dget(r, f.k) ?? '' : (f.d ?? '');
+  const n = `name="${f.k}"${f.req ? ' required' : ''}`;
+  let inp;
+  if (f.t === 'select') inp = `<select ${n}>${f.o.map(([a, b]) => `<option value="${esc(a)}"${String(a) === String(v) ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
+  else if (f.t === 'textarea') inp = `<textarea ${n}${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}>${esc(v)}</textarea>`;
+  else if (f.t === 'file') inp = `<input type="file" name="${f.k}"${f.acc ? ` accept="${f.acc}"` : ''}>`;
+  else inp = `<input ${n} type="${f.t || 'text'}"${f.t === 'number' ? ' class="num" step="any"' : ''}${f.t === 'tel' ? ' inputmode="tel" class="num"' : ''} value="${esc(v)}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}>`;
+  return `<label class="f${f.wide ? ' wide' : ''}">${esc(f.l)}${f.req ? ' *' : ''}${inp}</label>`;
+};
+const recForm = (kind, r, fields, title, extra = '') => `<form id="recF" class="card fgrid" data-kind="${kind}" style="gap:10px"><b style="font-size:15px">${esc(title)}</b>
+  ${r ? `<input type="hidden" name="id" value="${r.id}">` : ''}<div class="fg">${fields.map(f => field(f, r)).join('')}</div>${extra}
+  <div class="grid2"><button class="btn sm" type="submit">محفوظ کریں</button><button class="btn o sm" type="button" data-act="formClose">بند کریں</button></div></form>`;
+const staffOpts = async () => (await GET('/api/teachers').catch(() => [])).map(t => [t.id, t.name]);
+const stuOpts = async () => (await GET('/api/students').catch(() => [])).map(s => [s.id, `${s.name} · ${s.class_name} · ${s.roll ?? ''}`]);
+const clsOpts = (all = 'تمام کلاسیں') => [['', all], ...classes().map(c => [c.id, c.name])];
+const emptyBox = t => `<div class="empty">${esc(t)}</div>`;
+const fileToB64 = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(file); });
+const addBtn = (t = '+ نیا اندراج') => `<button class="btn sm" data-act="formNew" style="max-width:260px">${t}</button>`;
+const todayD = () => today();
+const thisMonth = () => today().slice(0, 7);
+const dayNo = () => +today().slice(8, 10);
+
+// ---------- Front Desk ----------
+const VIS_T = [['visitor', 'وزیٹر'], ['enquiry', 'داخلہ انکوائری'], ['call', 'فون کال'], ['postal', 'ڈاک / کورئیر'], ['gatepass', 'گیٹ پاس']];
+const VIS_F = [{ k: 'title', l: 'نام', req: 1 }, { k: 'data.type', l: 'قسم', t: 'select', o: VIS_T }, { k: 'data.phone', l: 'فون', t: 'tel' }, { k: 'data.purpose', l: 'مقصد / تفصیل' },
+  { k: 'data.class_wanted', l: 'کلاس (انکوائری کے لیے)' }, { k: 'data.follow', l: 'فالو اپ کی تاریخ', t: 'date' }, { k: 'status', l: 'حالت', t: 'select', o: [['open', 'کھلا'], ['follow', 'فالو اپ'], ['done', 'مکمل']] }, { k: 'data.note', l: 'نوٹ', t: 'textarea', wide: 1 }];
+
+Object.assign(V, {
+async front() {
+  head('فرنٹ ڈیسک', 'وزیٹر، انکوائری، فون کالز، ڈاک');
+  const t = P.tab || 'all', q = (P.q || '').trim();
+  const list = await GET('/api/rec/visitor' + (q ? '?q=' + encodeURIComponent(q) : '?limit=300'));
+  const rows = list.filter(r => t === 'all' || (r.data.type || 'visitor') === t || (t === 'today' && r.date.startsWith(today())));
+  const ed = P.form ? (P.form === 'new' ? null : list.find(r => r.id == P.form)) : undefined;
+  const cnt = k => list.filter(r => (r.data.type || 'visitor') === k).length;
+  return `${ed !== undefined ? recForm('visitor', ed, VIS_F, ed ? 'اندراج بدلیں' : 'نیا وزیٹر / انکوائری', '') : addBtn('+ نیا وزیٹر / انکوائری')}
+  <div class="grid4">${stat('آج', list.filter(r => r.date.startsWith(today())).length)}${stat('انکوائریاں', cnt('enquiry'), 'var(--c2)')}${stat('فالو اپ باقی', list.filter(r => r.status === 'follow').length, 'var(--c4)')}${stat('فون کالز', cnt('call'), 'var(--c3)')}</div>
+  ${tabs([['all', 'سب'], ['today', 'آج'], ...VIS_T], t)}
+  <label class="f">تلاش<input id="q" value="${esc(P.q || '')}" placeholder="نام، فون، مقصد"></label>
+  ${rows.map(r => `<div class="row"><span class="t"><b>${esc(r.title)} <span class="note">· ${esc((VIS_T.find(x => x[0] === (r.data.type || 'visitor')) || [])[1] || '')}</span></b>
+    <span>${esc(r.data.purpose || '')}${r.data.class_wanted ? ' · ' + esc(r.data.class_wanted) : ''} · <span class="num">${esc(r.date.replace('T', ' '))}</span>${r.data.phone ? ` · <span class="num">${esc(r.data.phone)}</span>` : ''}${r.data.follow ? ` · فالو اپ <span class="num">${fmtD(r.data.follow)}</span>` : ''}</span></span>
+    <span class="acts">${stPill(r.status)}${r.data.type === 'enquiry' ? `<button class="chip" data-act="enqAdmit" data-id="${r.id}">داخلہ کریں</button>` : ''}${r.data.phone ? waBtn(r.data.phone, `السلام علیکم ${r.title} صاحب،\n— ${school()}`, 'واٹس ایپ') : ''}<button class="chip" data-act="formEdit" data-id="${r.id}">بدلیں</button></span></div>`).join('') || emptyBox('کوئی اندراج نہیں')}`;
+},
+
+// ---------- Complaints ----------
+async complaints() {
+  head('شکایات', 'والدین اور اسٹاف کی شکایات');
+  const t = P.tab || 'open', list = await GET('/api/rec/complaint');
+  const rows = list.filter(r => t === 'all' || (t === 'open' ? r.status !== 'done' : r.status === t));
+  const F = [{ k: 'title', l: 'عنوان', req: 1 }, { k: 'data.from', l: 'کس کی طرف سے' }, { k: 'data.phone', l: 'فون', t: 'tel' }, { k: 'data.category', l: 'قسم', t: 'select', o: [['', '—'], ['عمارت / مرمت', 'عمارت / مرمت'], ['تعلیم', 'تعلیم'], ['ٹرانسپورٹ', 'ٹرانسپورٹ'], ['فیس', 'فیس'], ['اسٹاف', 'اسٹاف'], ['دیگر', 'دیگر']] }, { k: 'status', l: 'حالت', t: 'select', o: [['open', 'کھلا'], ['progress', 'جاری'], ['done', 'مکمل']] }, { k: 'data.detail', l: 'تفصیل', t: 'textarea', wide: 1 }];
+  const ed = P.form ? (P.form === 'new' ? null : list.find(r => r.id == P.form)) : undefined;
+  return `${ed !== undefined ? recForm('complaint', ed, F, ed ? 'شکایت بدلیں' : 'نئی شکایت') : addBtn('+ نئی شکایت')}
+  ${tabs([['open', 'کھلی'], ['progress', 'جاری'], ['done', 'مکمل'], ['all', 'سب']], t)}
+  ${rows.map(r => `<div class="card" style="gap:6px"><div class="li"><b style="font-size:14px">${esc(r.title)}</b>${stPill(r.status)}</div>
+    <span class="note">${esc(r.data.from || r.data.student || '')}${r.data.category ? ' · ' + esc(r.data.category) : ''} · <span class="num">${fmtD(r.date)}</span></span>
+    ${r.data.detail ? `<span style="font-size:14px">${esc(r.data.detail)}</span>` : ''}${r.data.reply ? `<span class="note">جواب: ${esc(r.data.reply)}</span>` : ''}
+    <form class="cmpF" data-id="${r.id}" style="display:flex;gap:6px;flex-wrap:wrap"><input name="note" placeholder="جواب / کارروائی" style="flex:1;min-width:160px">
+    <select name="status">${[['progress', 'جاری'], ['done', 'مکمل'], ['open', 'کھلا']].map(([a, b]) => `<option value="${a}">${b}</option>`).join('')}</select><button class="btn sm" type="submit" style="width:auto;padding:0 16px">محفوظ</button>
+    ${r.data.phone ? waBtn(r.data.phone, `السلام علیکم،\nآپ کی شکایت "${r.title}" پر کارروائی: ${r.data.reply || ''}\n— ${school()}`, 'واٹس ایپ') : ''}</form></div>`).join('') || emptyBox('کوئی شکایت نہیں')}`;
+},
+
+// ---------- Tasks ----------
+async tasks() {
+  head('ٹاسک', 'کام، ذمہ دار اور تاریخ');
+  const t = P.tab || 'open', [list, staff] = await Promise.all([GET('/api/rec/task'), staffOpts()]);
+  const who = id => (staff.find(s => s[0] == id) || [, me.user.name])[1];
+  const rows = list.filter(r => t === 'all' || (t === 'open' ? r.status !== 'done' : r.status === t)).sort((a, b) => a.date.localeCompare(b.date));
+  const F = [{ k: 'title', l: 'کام', req: 1, wide: 1 }, { k: 'ref1', l: 'ذمہ دار', t: 'select', o: [['', 'میں خود (ایڈمن)'], ...staff] }, { k: 'date', l: 'آخری تاریخ', t: 'date', d: today() }, { k: 'status', l: 'حالت', t: 'select', o: [['open', 'کھلا'], ['progress', 'جاری'], ['done', 'مکمل']] }, { k: 'data.note', l: 'تفصیل', t: 'textarea', wide: 1 }];
+  const ed = P.form ? (P.form === 'new' ? null : list.find(r => r.id == P.form)) : undefined;
+  return `${ed !== undefined ? recForm('task', ed, F, ed ? 'ٹاسک بدلیں' : 'نیا ٹاسک') : addBtn('+ نیا ٹاسک')}
+  ${tabs([['open', 'باقی'], ['done', 'مکمل'], ['all', 'سب']], t)}
+  ${rows.map(r => `<div class="row"><span class="t"><b>${r.status === 'done' ? '✓ ' : ''}${esc(r.title)}</b><span>${esc(r.ref1 ? who(r.ref1) : 'ایڈمن')} · آخری تاریخ <span class="num">${fmtD(r.date)}</span>${r.date < today() && r.status !== 'done' ? ' · <b style="color:var(--bad)">دیر</b>' : ''}${r.data.note ? ' · ' + esc(r.data.note) : ''}</span></span>
+    <span class="acts">${stPill(r.status)}${r.status !== 'done' ? `<button class="chip" data-act="recSt" data-k="task" data-id="${r.id}" data-v="done">مکمل</button>` : ''}<button class="chip" data-act="formEdit" data-id="${r.id}">بدلیں</button></span></div>`).join('') || emptyBox('کوئی ٹاسک نہیں')}`;
+},
+
+// ---------- HR & payroll ----------
+async hr() {
+  const t = P.tab || 'pay', m = P.m || thisMonth();
+  head('HR اور تنخواہ', mName(m));
+  const top = tabs([['pay', 'تنخواہ شیٹ'], ['leave', 'اسٹاف کی چھٹیاں'], ['adv', 'ایڈوانس']], t);
+  if (t === 'leave') {
+    const [list, staff] = await Promise.all([GET('/api/rec/sleave'), staffOpts()]);
+    const who = id => (staff.find(s => s[0] == id) || [, '—'])[1];
+    return top + (list.map(r => `<div class="row"><span class="t"><b>${esc(who(r.ref1))}</b><span><span class="num">${fmtD(r.data.from)} → ${fmtD(r.data.to)}</span> · ${esc(r.data.type || '')} · ${esc(r.data.reason || '')}</span></span>
+      <span class="acts">${stPill(r.status)}${r.status === 'pending' ? `<button class="chip" data-act="recSt" data-k="sleave" data-id="${r.id}" data-v="ok">منظور</button><button class="chip" data-act="recSt" data-k="sleave" data-id="${r.id}" data-v="no">نامنظور</button>` : ''}</span></div>`).join('') || emptyBox('کوئی درخواست نہیں'));
+  }
+  if (t === 'adv') {
+    const [list, staff] = await Promise.all([GET('/api/rec/advance'), staffOpts()]);
+    const who = id => (staff.find(s => s[0] == id) || [, '—'])[1];
+    const F = [{ k: 'ref1', l: 'اسٹاف', t: 'select', o: staff, req: 1 }, { k: 'num', l: 'رقم', t: 'number', req: 1 }, { k: 'date', l: 'تاریخ', t: 'date', d: today() }, { k: 'data.note', l: 'نوٹ' }, { k: 'status', l: 'حالت', t: 'select', o: [['open', 'باقی'], ['recovered', 'واپس']] }];
+    const ed = P.form ? (P.form === 'new' ? null : list.find(r => r.id == P.form)) : undefined;
+    return top + (ed !== undefined ? recForm('advance', ed, F, 'ایڈوانس') : addBtn('+ نیا ایڈوانس')) + (list.map(r => `<div class="row"><span class="t"><b>${esc(who(r.ref1))} · <span class="num">${rs(r.num)}</span></b><span><span class="num">${fmtD(r.date)}</span> · ${esc(r.data.note || '')}</span></span>
+      <span class="acts">${stPill(r.status === 'recovered' ? 'recovered' : 'open')}${r.status !== 'recovered' ? `<button class="chip" data-act="recSt" data-k="advance" data-id="${r.id}" data-v="recovered">واپس ہو گیا</button>` : ''}<button class="chip" data-act="formEdit" data-id="${r.id}">بدلیں</button></span></div>`).join('') || emptyBox('کوئی ایڈوانس نہیں'));
+  }
+  const d = await GET('/api/hr/payroll?month=' + m);
+  const tot = d.staff.reduce((a, s) => a + s.salary, 0), paid = d.staff.reduce((a, s) => a + (s.paid_amount || 0), 0);
+  return top + `<div class="chips">${[0, 1, 2].map(k => { const x = new Date(); x.setDate(1); x.setMonth(x.getMonth() - k); const mm = x.toISOString().slice(0, 7); return `<button class="chip${mm === m ? ' on' : ''}" data-act="hrM" data-v="${mm}">${mName(mm)}</button>`; }).join('')}</div>
+  <div class="grid4">${stat('اسٹاف', d.staff.length)}${stat('کل تنخواہ', rs(tot))}${stat('ادا ہو چکی', rs(paid), 'var(--good)')}${stat('باقی', rs(tot - paid), 'var(--bad)')}</div>
+  <div class="tbl"><div class="tr hd" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr 1.4fr"><span>اسٹاف</span><span>حاضر</span><span>غیر حاضر / چھٹی</span><span>ایڈوانس</span><span>تنخواہ</span><span></span></div>
+  ${d.staff.map(s => `<div class="tr" style="grid-template-columns:2fr 1fr 1fr 1fr 1fr 1.4fr"><span><b>${esc(s.name)}</b><br><span class="note">${ROLE_NAME[s.role]}</span></span><span class="num">${s.present}</span><span class="num">${s.absent} / ${s.leave}</span><span class="num">${rs(s.advance)}</span><span class="num">${rs(s.salary)}</span>
+    <span class="acts">${s.paid_amount != null ? `<span class="pill ok">ادا ${rs(s.paid_amount)}</span>${waImg(s.phone, 'payslip', { name: s.name, role: ROLE_NAME[s.role], m, salary: s.salary, paid: s.paid_amount, present: s.present, absent: s.absent, leave: s.leave, advance: s.advance, date: s.paid_date }, `${s.name} — ${mName(m)} کی تنخواہ کی سلپ`, 'پے سلپ')}` : `<button class="chip" data-act="hrPay" data-id="${s.id}" data-v="${s.salary}">ادا کریں</button>`}</span></div>`).join('') || emptyBox('کوئی اسٹاف نہیں')}</div>
+  <span class="note">تنخواہ ادا کرنے پر اخراجات (کیش بک) میں خود درج ہو جاتی ہے۔ تنخواہ کی رقم "صارفین اور اجازتیں" میں ہر اسٹاف کے ساتھ لکھیں۔</span>`;
+},
+
+// ---------- Transport ----------
+async transport() {
+  const t = P.tab || 'routes', m = P.m || thisMonth();
+  head('ٹرانسپورٹ', 'روٹ، گاڑیاں، وین فیس');
+  const d = await GET('/api/transport?month=' + m), rt = id => d.routes.find(r => r.id == id);
+  const top = tabs([['routes', 'روٹ اور گاڑیاں'], ['students', 'طلبہ'], ['fee', 'وین فیس']], t);
+  if (t === 'students') {
+    const all = await stuOpts();
+    return top + `<form id="trAssign" class="card" style="gap:8px"><b style="font-size:14px">طالب علم کو روٹ پر لگائیں</b><div class="grid2"><label class="f">طالب علم<select name="student_id">${all.map(([a, b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select></label>
+      <label class="f">روٹ<select name="route_id"><option value="">— روٹ سے ہٹائیں —</option>${d.routes.map(r => `<option value="${r.id}">${esc(r.title)}</option>`).join('')}</select></label></div><button class="btn sm" type="submit">محفوظ کریں</button></form>
+      ${d.routes.map(r => { const ss = d.students.filter(s => s.route_id == r.id); return `<div class="card" style="gap:4px"><div class="li"><b>${esc(r.title)}</b><span class="note">${esc(r.data.vehicle || '')} · ${ss.length} طلبہ</span></div>${ss.map(s => `<div class="li"><span>${esc(s.name)} <span class="note">· ${esc(s.class_name)}</span></span>${waBtn(s.phone, `السلام علیکم ${s.father} صاحب،\n— ${school()}`)}</div>`).join('') || '<span class="note">کوئی نہیں</span>'}</div>`; }).join('') || emptyBox('پہلے روٹ بنائیں')}`;
+  }
+  if (t === 'fee') {
+    const un = d.students.filter(s => !s.paid), pd = d.students.filter(s => s.paid);
+    return top + `<div class="chips">${[0, 1, 2].map(k => { const x = new Date(); x.setDate(1); x.setMonth(x.getMonth() - k); const mm = x.toISOString().slice(0, 7); return `<button class="chip${mm === m ? ' on' : ''}" data-act="hrM" data-v="${mm}">${mName(mm)}</button>`; }).join('')}</div>
+    <div class="grid4">${stat('بس پر طلبہ', d.students.length)}${stat('وین فیس ادا', pd.length, 'var(--good)')}${stat('باقی', un.length, 'var(--bad)')}${stat('وصول رقم', rs(pd.reduce((a, s) => a + (s.paid.num || 0), 0)))}</div>
+    ${d.students.map(s => { const r = rt(s.route_id) || { data: {} }; return `<div class="row"><span class="t"><b>${esc(s.name)} <span class="note">· ${esc(s.class_name)}</span></b><span>${esc(r.title || '')} · <span class="num">${rs(r.data.fee || 0)}</span> روپے</span></span>
+      <span class="acts">${s.paid ? `<span class="pill ok">ادا ${fmtD(s.paid.date)}</span>` : `${waBtn(s.phone, `السلام علیکم ${s.father} صاحب،\n${s.name} کی ${mName(m)} کی وین فیس ${rs(r.data.fee || 0)} روپے باقی ہے۔\n— ${school()}`, 'یاد دہانی')}<button class="chip" data-act="trPay" data-id="${s.id}">وصول</button>`}</span></div>`; }).join('') || emptyBox('کوئی طالب علم کسی روٹ پر نہیں')}`;
+  }
+  const F = [{ k: 'title', l: 'روٹ کا نام', req: 1 }, { k: 'data.vehicle', l: 'گاڑی (نمبر / نام)' }, { k: 'data.driver', l: 'ڈرائیور' }, { k: 'data.phone', l: 'ڈرائیور کا فون', t: 'tel' }, { k: 'data.fee', l: 'ماہانہ وین فیس', t: 'number' }, { k: 'data.stops', l: 'اسٹاپ (کومہ سے الگ)', wide: 1 }];
+  const ed = P.form ? (P.form === 'new' ? null : d.routes.find(r => r.id == P.form)) : undefined;
+  return top + (ed !== undefined ? recForm('route', ed, F, ed ? 'روٹ بدلیں' : 'نیا روٹ') : addBtn('+ نیا روٹ'))
+    + `<div class="two">${d.routes.map(r => { const n = d.students.filter(s => s.route_id == r.id).length; return `<div class="card" style="gap:4px"><div class="li"><b style="font-size:15px">🚌 ${esc(r.title)}</b><button class="chip" data-act="formEdit" data-id="${r.id}">بدلیں</button></div>
+      <span class="note">${esc(r.data.vehicle || '')} · ڈرائیور ${esc(r.data.driver || '—')} <span class="num">${esc(r.data.phone || '')}</span></span><span class="note">اسٹاپ: ${esc(r.data.stops || '—')}</span>
+      <div class="li"><span>${n} طلبہ</span><b class="num">${rs(r.data.fee || 0)} روپے / مہینہ</b></div></div>`; }).join('') || emptyBox('ابھی کوئی روٹ نہیں')}</div>`;
+},
+
+// ---------- Library ----------
+async library() {
+  const t = P.tab || 'issued';
+  head('لائبریری', 'کتابیں، جاری اور واپسی');
+  const top = tabs([['issued', 'جاری کتابیں'], ['books', 'کتابوں کی فہرست'], ['issue', '+ کتاب جاری کریں']], t);
+  if (t === 'books') {
+    const list = await GET('/api/rec/book'), q = (P.q || '').trim();
+    const F = [{ k: 'title', l: 'کتاب کا نام', req: 1 }, { k: 'data.author', l: 'مصنف / پبلشر' }, { k: 'data.code', l: 'نمبر / بارکوڈ' }, { k: 'data.category', l: 'قسم' }, { k: 'num', l: 'کاپیاں', t: 'number', d: 1 }, { k: 'data.shelf', l: 'الماری / ریک' }];
+    const ed = P.form ? (P.form === 'new' ? null : list.find(r => r.id == P.form)) : undefined;
+    const rows = list.filter(r => !q || (r.title + ' ' + (r.data.code || '') + ' ' + (r.data.author || '')).toLowerCase().includes(q.toLowerCase()));
+    return top + (ed !== undefined ? recForm('book', ed, F, ed ? 'کتاب بدلیں' : 'نئی کتاب') : addBtn('+ نئی کتاب')) + `<label class="f">تلاش<input id="q" value="${esc(P.q || '')}" placeholder="نام، نمبر، مصنف"></label>
+      ${rows.map(r => `<div class="row"><span class="t"><b>${esc(r.title)}</b><span>${esc(r.data.author || '')} · نمبر <span class="num">${esc(r.data.code || '—')}</span> · ${esc(r.data.shelf || '')}</span></span><span class="acts"><span class="pill in">${r.num} کاپی</span><button class="chip" data-act="formEdit" data-id="${r.id}">بدلیں</button></span></div>`).join('') || emptyBox('کوئی کتاب نہیں')}`;
+  }
+  if (t === 'issue') {
+    const [books, stu] = await Promise.all([GET('/api/rec/book'), stuOpts()]);
+    const due = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+    return top + `<form id="libIssue" class="card" style="gap:10px"><label class="f">کتاب<select name="book_id" required>${books.map(b => `<option value="${b.id}">${esc(b.title)} (${esc(b.data.code || '')})</option>`).join('')}</select></label>
+      <label class="f">طالب علم<select name="student_id" required>${stu.map(([a, b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select></label><label class="f">واپسی کی تاریخ<input type="date" name="due" value="${due}"></label><button class="btn" type="submit">جاری کریں</button></form>`;
+  }
+  const list = await GET('/api/rec/issue?limit=400'), iss = list.filter(r => r.status === 'issued'), od = iss.filter(r => (r.data.due || '') < today());
+  return top + `<div class="grid4">${stat('جاری', iss.length)}${stat('دیر سے', od.length, 'var(--bad)')}${stat('اس مہینے واپس', list.filter(r => r.status === 'returned' && (r.data.returned || '').startsWith(thisMonth())).length, 'var(--good)')}${stat('جرمانہ', rs(list.reduce((a, r) => a + (r.num || 0), 0)))}</div>
+    ${iss.sort((a, b) => (a.data.due || '').localeCompare(b.data.due || '')).map(r => { const late = (r.data.due || '') < today(); const days = late ? Math.round((new Date(today()) - new Date(r.data.due)) / 864e5) : 0; return `<div class="row"><span class="t"><b>${esc(r.title)}</b><span>${esc(r.data.student || '')} · جاری <span class="num">${fmtD(r.date)}</span> · واپسی <span class="num">${fmtD(r.data.due)}</span>${late ? ` · <b style="color:var(--bad)">${days} دن دیر</b>` : ''}</span></span>
+      <span class="acts">${stPill('issued')}<button class="chip" data-act="libRet" data-id="${r.id}" data-v="${late ? days * 10 : 0}">واپس لیں${late ? ` (جرمانہ ${days * 10})` : ''}</button></span></div>`; }).join('') || emptyBox('کوئی کتاب جاری نہیں')}`;
+},
+
+// ---------- Stationery / uniform POS ----------
+async pos() {
+  const t = P.tab || 'sell';
+  head('اسٹیشنری / یونیفارم', 'فروخت، اسٹاک');
+  const top = tabs([['sell', 'فروخت کریں'], ['items', 'اشیاء اور اسٹاک'], ['sales', 'فروخت کا ریکارڈ']], t);
+  if (t === 'items') {
+    const list = await GET('/api/rec/item');
+    const F = [{ k: 'title', l: 'چیز کا نام', req: 1 }, { k: 'data.category', l: 'قسم', t: 'select', o: [['یونیفارم', 'یونیفارم'], ['کتابیں', 'کتابیں'], ['اسٹیشنری', 'اسٹیشنری'], ['دیگر', 'دیگر']] }, { k: 'data.price', l: 'قیمتِ فروخت', t: 'number', req: 1 }, { k: 'data.cost', l: 'قیمتِ خرید', t: 'number' }, { k: 'num', l: 'اسٹاک', t: 'number' }, { k: 'data.min', l: 'کم اسٹاک کی حد', t: 'number', d: 5 }];
+    const ed = P.form ? (P.form === 'new' ? null : list.find(r => r.id == P.form)) : undefined;
+    return top + (ed !== undefined ? recForm('item', ed, F, ed ? 'چیز بدلیں' : 'نئی چیز') : addBtn('+ نئی چیز'))
+      + list.map(r => `<div class="row"><span class="t"><b>${esc(r.title)} <span class="note">· ${esc(r.data.category || '')}</span></b><span>فروخت <span class="num">${rs(r.data.price)}</span> · خرید <span class="num">${rs(r.data.cost || 0)}</span></span></span>
+      <span class="acts"><span class="pill ${r.num <= (+r.data.min || 5) ? 'no' : 'ok'}">${r.num} اسٹاک</span><button class="chip" data-act="posStock" data-id="${r.id}">+ اسٹاک</button><button class="chip" data-act="formEdit" data-id="${r.id}">بدلیں</button></span></div>`).join('') || emptyBox('ابھی کوئی چیز نہیں — "+ نئی چیز" سے شامل کریں');
+  }
+  if (t === 'sales') {
+    const list = await GET('/api/rec/sale?from=' + thisMonth() + '-01');
+    return top + `<div class="grid4">${stat('آج', rs(list.filter(r => r.date === today()).reduce((a, r) => a + r.num, 0)))}${stat('اس مہینے', rs(list.reduce((a, r) => a + r.num, 0)), 'var(--good)')}${stat('بل', list.length)}${stat('منافع (اندازہ)', rs(list.reduce((a, r) => a + (r.data.items || []).reduce((b, x) => b + (x.price - x.cost) * x.qty, 0) - (r.data.discount || 0), 0)))}</div>`
+      + list.map(r => `<div class="row"><span class="t"><b>#${r.id} · ${esc(r.title)}</b><span><span class="num">${fmtD(r.date)}</span> · ${(r.data.items || []).map(x => esc(x.name) + ' ×' + x.qty).join('، ')}</span></span><span class="acts"><b class="num">${rs(r.num)}</b><button class="chip" data-act="posRc" data-id="${r.id}">رسید</button></span></div>`).join('') || emptyBox('اس مہینے کوئی فروخت نہیں');
+  }
+  if (!P.items) P.items = await GET('/api/rec/item');
+  if (!P.stu) P.stu = await stuOpts();
+  P.cart = P.cart || {};
+  const cart = Object.entries(P.cart).filter(([, q]) => q > 0).map(([id, q]) => ({ it: P.items.find(i => i.id == id), q })).filter(x => x.it);
+  const sub = cart.reduce((a, x) => a + x.q * (+x.it.data.price || 0), 0);
+  const cats = [...new Set(P.items.map(i => i.data.category || 'دیگر'))], cat = P.cat || '';
+  return top + `<div class="posw"><div><div class="chips">${[['', 'سب'], ...cats.map(c => [c, c])].map(([v, tt]) => `<button class="chip${v === cat ? ' on' : ''}" data-act="posCat" data-v="${esc(v)}">${esc(tt)}</button>`).join('')}</div>
+    <div class="posg">${P.items.filter(i => !cat || (i.data.category || 'دیگر') === cat).map(i => `<button class="posi" data-act="posAdd" data-id="${i.id}"${i.num <= 0 ? ' disabled' : ''}><b>${esc(i.title)}</b><span class="num">${rs(i.data.price)}</span><i>${i.num} اسٹاک</i>${P.cart[i.id] ? `<em>${P.cart[i.id]}</em>` : ''}</button>`).join('') || emptyBox('پہلے "اشیاء اور اسٹاک" میں چیزیں شامل کریں')}</div></div>
+    <form id="posF" class="card" style="gap:8px"><b style="font-size:15px">🧾 بل</b>
+    ${cart.map(x => `<div class="li"><span>${esc(x.it.title)}</span><span class="acts"><button type="button" class="chip" data-act="posDec" data-id="${x.it.id}">−</button><b class="num">${x.q}</b><button type="button" class="chip" data-act="posAdd" data-id="${x.it.id}">+</button><b class="num" style="min-width:70px;text-align:end">${rs(x.q * x.it.data.price)}</b></span></div>`).join('') || '<span class="note">اوپر سے چیزیں چنیں</span>'}
+    <label class="f">طالب علم (اختیاری)<select name="student_id"><option value="">— کاؤنٹر / نامعلوم —</option>${P.stu.map(([a, b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select></label>
+    <div class="grid2"><label class="f">رعایت<input name="discount" type="number" class="num" min="0" value="0"></label><div class="stat" style="padding:6px 0"><span>کل</span><b class="num">${rs(sub)}</b></div></div>
+    <button class="btn" type="submit"${cart.length ? '' : ' disabled'}>فروخت کریں اور رسید</button></form></div>`;
+},
+async posReceipt() {
+  const r = await GET('/api/rec/sale/' + P.id); head('فروخت کی رسید', '#' + r.id);
+  const s = r.ref2 ? (await GET('/api/students/' + r.ref2).catch(() => null)) : null;
+  return `<div class="paper" style="max-width:420px;margin:0 auto"><div style="text-align:center"><b style="font-size:18px">${esc(school())}</b><div class="note">فروخت کی رسید #${r.id} · <span class="num">${fullD(r.date)}</span></div><div>${esc(r.title)}</div></div>
+    <div class="tbl" style="margin-top:8px">${(r.data.items || []).map(x => `<div class="li" style="padding:4px 8px"><span>${esc(x.name)} ×${x.qty}</span><b class="num">${rs(x.qty * x.price)}</b></div>`).join('')}
+    ${r.data.discount ? `<div class="li" style="padding:4px 8px"><span>رعایت</span><b class="num">−${rs(r.data.discount)}</b></div>` : ''}<div class="li" style="padding:6px 8px"><b>کل</b><b class="num">${rs(r.num)}</b></div></div>
+    <div class="note" style="text-align:center;margin-top:8px">Zahi School · Zahi Tech 03018820444</div></div>
+    <div class="grid2 noprint">${s ? waImg(s.phone, 'sale', { no: r.id, date: r.date, name: s.name, father: s.father, cls: s.class_name, items: r.data.items, discount: r.data.discount, total: r.num }, `${s.name} — خریداری کی رسید #${r.id}: ${rs(r.num)} روپے\n— ${school()}`, 'رسید واٹس ایپ کریں') : ''}<button class="btn o sm" data-act="print">پرنٹ</button></div>
+    <button class="btn o sm noprint" data-go="pos">واپس</button>`;
+},
+
+// ---------- Download center ----------
+async downloads() {
+  head('ڈاؤن لوڈ سینٹر', 'نوٹس، فارم، شیڈول، تصاویر');
+  const list = await GET('/api/rec/file'), cl = id => (classes().find(c => c.id == id) || {}).name || 'تمام کلاسیں';
+  const canAdd = ['admin', 'teacher'].includes(role());
+  const F = [{ k: 'title', l: 'عنوان', req: 1 }, { k: 'ref1', l: 'کلاس', t: 'select', o: clsOpts() }, { k: 'data.note', l: 'تفصیل', wide: 1 }, { k: 'file', l: 'فائل (2 MB تک: PDF، تصویر، Word)', t: 'file' }];
+  return `${canAdd ? (P.form ? recForm('file', null, F, 'نئی فائل') : addBtn('+ نئی فائل')) : ''}
+  ${list.map(r => `<div class="row"><span class="t"><b>📄 ${esc(r.title)}</b><span>${esc(cl(r.ref1))} · <span class="num">${fmtD(r.date)}</span>${r.data.note ? ' · ' + esc(r.data.note) : ''}${r.data.fname ? ` · <span class="num" dir="ltr">${esc(r.data.fname)}</span>` : ''}</span></span>
+    <span class="acts">${r.data.has_file ? `<button class="chip" data-act="fileGet" data-k="file" data-id="${r.id}">ڈاؤن لوڈ</button>` : ''}${role() === 'admin' ? `<button class="chip" data-act="recDel" data-k="file" data-id="${r.id}">${armed === 'rd' + r.id ? 'یقین ہے؟' : 'مٹائیں'}</button>` : ''}</span></div>`).join('') || emptyBox('ابھی کوئی فائل نہیں')}`;
+},
+
+// ---------- LMS ----------
+async lms() {
+  const t = P.tab || 'lessons';
+  head('آن لائن سبق (LMS)', 'سبق، نوٹس، ویڈیو لنک، ٹیسٹ');
+  const top = tabs([['lessons', 'سبق اور نوٹس'], ['quiz', 'ٹیسٹ (MCQ)']], t), cl = id => (classes().find(c => c.id == id) || {}).name || 'تمام کلاسیں';
+  if (t === 'quiz') {
+    const [list, att] = await Promise.all([GET('/api/rec/quiz'), GET('/api/rec/attempt').catch(() => [])]);
+    if (P.form) {
+      const qs = P.qs || (P.qs = [{ q: '', opts: ['', '', '', ''], a: 0 }]);
+      return top + `<form id="quizF" class="card" style="gap:10px"><b style="font-size:15px">نیا ٹیسٹ</b><div class="grid2"><label class="f">عنوان *<input name="title" required></label><label class="f">کلاس<select name="ref1">${clsOpts().map(([a, b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select></label></div><label class="f">مضمون<input name="subject"></label>
+        ${qs.map((q, i) => `<div class="card" style="gap:6px;background:var(--soft)"><b>سوال ${i + 1}</b><input data-qi="${i}" data-qk="q" value="${esc(q.q)}" placeholder="سوال لکھیں">
+        ${q.opts.map((o, j) => `<label style="display:flex;gap:6px;align-items:center"><input type="radio" name="a${i}" value="${j}"${q.a === j ? ' checked' : ''} style="width:auto;height:auto"><input data-qi="${i}" data-qo="${j}" value="${esc(o)}" placeholder="جواب ${j + 1}"></label>`).join('')}</div>`).join('')}
+        <button class="btn o sm" type="button" data-act="quizAddQ">+ اور سوال</button><span class="note">درست جواب کے سامنے والا دائرہ چنیں۔</span>
+        <div class="grid2"><button class="btn sm" type="submit">ٹیسٹ محفوظ کریں</button><button class="btn o sm" type="button" data-act="formClose">بند کریں</button></div></form>`;
+    }
+    return top + addBtn('+ نیا ٹیسٹ') + (list.map(r => { const a = att.filter(x => x.ref1 == r.id); return `<div class="row"><span class="t"><b>🧪 ${esc(r.title)}</b><span>${esc(cl(r.ref1))} · ${esc(r.data.subject || '')} · ${(r.data.questions || []).length} سوال</span></span>
+      <span class="acts"><span class="pill in">${a.length} نے حل کیا${a.length ? ' · اوسط ' + Math.round(a.reduce((s, x) => s + x.num, 0) / a.length * 10) / 10 : ''}</span>${role() === 'admin' ? `<button class="chip" data-act="recDel" data-k="quiz" data-id="${r.id}">${armed === 'rd' + r.id ? 'یقین ہے؟' : 'مٹائیں'}</button>` : ''}</span></div>`; }).join('') || emptyBox('ابھی کوئی ٹیسٹ نہیں'));
+  }
+  const list = await GET('/api/rec/lesson');
+  const F = [{ k: 'title', l: 'سبق کا عنوان', req: 1 }, { k: 'ref1', l: 'کلاس', t: 'select', o: clsOpts() }, { k: 'data.subject', l: 'مضمون' }, { k: 'data.type', l: 'قسم', t: 'select', o: [['note', 'نوٹس'], ['video', 'ویڈیو لنک'], ['worksheet', 'ورک شیٹ']] }, { k: 'data.link', l: 'ویڈیو / ویب لنک', ph: 'https://youtube.com/…' }, { k: 'data.body', l: 'سبق / نوٹس', t: 'textarea', wide: 1 }, { k: 'file', l: 'فائل (اختیاری، 2 MB تک)', t: 'file' }];
+  const ed = P.form ? (P.form === 'new' ? null : list.find(r => r.id == P.form)) : undefined;
+  return top + (ed !== undefined ? recForm('lesson', ed, F, ed ? 'سبق بدلیں' : 'نیا سبق') : addBtn('+ نیا سبق'))
+    + `<div class="two">${list.map(r => `<div class="card" style="gap:4px"><div class="li"><b>${{ video: '🎬', worksheet: '📝' }[r.data.type] || '📘'} ${esc(r.title)}</b><button class="chip" data-act="formEdit" data-id="${r.id}">بدلیں</button></div><span class="note">${esc(cl(r.ref1))} · ${esc(r.data.subject || '')} · <span class="num">${fmtD(r.date)}</span></span>
+      ${r.data.body ? `<span style="font-size:14px;white-space:pre-wrap">${esc(r.data.body.slice(0, 300))}</span>` : ''}<div class="acts">${r.data.link ? `<a class="chip" href="${esc(r.data.link)}" target="_blank" rel="noopener">لنک کھولیں</a>` : ''}${r.data.has_file ? `<button class="chip" data-act="fileGet" data-k="lesson" data-id="${r.id}">فائل</button>` : ''}</div></div>`).join('') || emptyBox('ابھی کوئی سبق نہیں')}</div>`;
+},
+
+// ---------- Datesheet & admit cards ----------
+async exams2() {
+  head('ڈیٹ شیٹ اور ایڈمٹ کارڈ');
+  const list = await GET('/api/rec/exam'), names = [...new Set(list.map(r => r.title))], cur = P.ex || names[0] || '';
+  const cl = id => (classes().find(c => c.id == id) || {}).name || 'تمام کلاسیں';
+  const F = [{ k: 'title', l: 'امتحان کا نام', req: 1, d: cur || 'سہ ماہی امتحان' }, { k: 'ref1', l: 'کلاس', t: 'select', o: clsOpts() }, { k: 'data.subject', l: 'مضمون', req: 1 }, { k: 'date', l: 'تاریخ', t: 'date', d: today() }, { k: 'data.time', l: 'وقت', ph: '9:00 – 11:00' }, { k: 'data.room', l: 'کمرہ' }];
+  const ed = P.form ? (P.form === 'new' ? null : list.find(r => r.id == P.form)) : undefined;
+  const rows = list.filter(r => r.title === cur).sort((a, b) => a.date.localeCompare(b.date));
+  const byCls = {}; rows.forEach(r => (byCls[r.ref1 || 0] ||= []).push(r));
+  return `${ed !== undefined ? recForm('exam', ed, F, ed ? 'پرچہ بدلیں' : 'ڈیٹ شیٹ میں پرچہ شامل کریں') : addBtn('+ پرچہ شامل کریں')}
+  ${names.length ? `<div class="chips">${names.map(n => `<button class="chip${n === cur ? ' on' : ''}" data-act="exName" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+  ${Object.entries(byCls).map(([c, rr]) => `<div class="card" style="gap:4px"><div class="li"><b>${esc(cl(+c))}</b><span class="acts"><button class="chip" data-act="admit" data-id="${c}">ایڈمٹ کارڈ</button></span></div>
+    ${rr.map(r => `<div class="li"><span>${esc(r.data.subject)} <span class="note">· ${esc(r.data.time || '')}${r.data.room ? ' · ' + esc(r.data.room) : ''}</span></span><span class="acts"><b class="num">${fullD(r.date)}</b><button class="chip" data-act="formEdit" data-id="${r.id}">بدلیں</button></span></div>`).join('')}</div>`).join('') || emptyBox('ابھی کوئی ڈیٹ شیٹ نہیں')}`;
+},
+async admitCards() {
+  const c = +P.c, ex = P.ex;
+  const [list, stu] = await Promise.all([GET('/api/rec/exam'), GET('/api/students?class_id=' + c)]);
+  const rows = list.filter(r => r.title === ex && (!r.ref1 || r.ref1 == c)).sort((a, b) => a.date.localeCompare(b.date));
+  head('ایڈمٹ کارڈ', `${ex} · ${clsName(c)}`);
+  return `<div class="noprint grid2"><button class="btn sm" data-act="print">پرنٹ</button><button class="btn o sm" data-go="exams2">واپس</button></div>
+  ${stu.map(s => `<div class="paper admit"><div class="li"><div>${logoImg(46)}</div><div style="text-align:center;flex:1"><b style="font-size:18px">${esc(school())}</b><div>ایڈمٹ کارڈ — ${esc(ex)}</div></div><div style="width:46px"></div></div>
+    <div class="grid2" style="margin:6px 0"><span>نام: <b>${esc(s.name)}</b></span><span>والد: <b>${esc(s.father)}</b></span><span>کلاس: <b>${esc(s.class_name)}</b></span><span>رول نمبر: <b class="num">${s.roll ?? ''}</b></span></div>
+    <div class="tbl">${rows.map(r => `<div class="li" style="padding:3px 8px"><span>${esc(r.data.subject)}</span><span class="num">${fullD(r.date)} · ${esc(r.data.time || '')}</span></div>`).join('')}</div>
+    <div class="li" style="margin-top:18px"><span class="note">کلاس ٹیچر</span><span class="note">پرنسپل</span></div></div>`).join('') || emptyBox('اس کلاس میں کوئی طالب علم نہیں')}`;
+},
+
+// ---------- Events ----------
+async events() {
+  head('ایونٹس اور کیلنڈر', 'میٹنگ، چھٹیاں، تقریبات');
+  const list = await GET('/api/rec/event');
+  const F = [{ k: 'title', l: 'عنوان', req: 1 }, { k: 'date', l: 'تاریخ', t: 'date', d: today() }, { k: 'data.type', l: 'قسم', t: 'select', o: [['event', 'تقریب'], ['holiday', 'چھٹی'], ['meeting', 'میٹنگ'], ['exam', 'امتحان']] }, { k: 'data.note', l: 'تفصیل', wide: 1 }];
+  const ed = P.form ? (P.form === 'new' ? null : list.find(r => r.id == P.form)) : undefined;
+  const up = list.filter(r => r.date >= today()).sort((a, b) => a.date.localeCompare(b.date)), past = list.filter(r => r.date < today());
+  const ic = { holiday: '🏖️', meeting: '👨‍👩‍👧', exam: '📝' };
+  const li = r => `<div class="row"><span class="t"><b>${ic[r.data.type] || '🎉'} ${esc(r.title)}</b><span><span class="num">${fullD(r.date)}</span>${r.data.note ? ' · ' + esc(r.data.note) : ''}</span></span><span class="acts"><button class="chip" data-act="formEdit" data-id="${r.id}">بدلیں</button></span></div>`;
+  return `${ed !== undefined ? recForm('event', ed, F, ed ? 'ایونٹ بدلیں' : 'نیا ایونٹ') : addBtn('+ نیا ایونٹ')}<div class="h2"><span>آنے والے</span></div>${up.map(li).join('') || emptyBox('کوئی نہیں')}${past.length ? `<div class="h2"><span>گزر چکے</span></div>${past.slice(0, 20).map(li).join('')}` : ''}`;
+},
+
+// ---------- staff: My desk ----------
+async myDesk() {
+  head('میرا ڈیسک', me.user.name);
+  const [d, tk, cm] = await Promise.all([GET('/api/hr/me'), GET('/api/rec/task'), GET('/api/rec/complaint').catch(() => [])]);
+  const t = P.tab || 'tasks';
+  const top = `<div class="grid4">${stat('میری حاضری', `${d.att.P || 0}`, 'var(--good)', 'اس مہینے')}${stat('غیر حاضر', d.att.A || 0, 'var(--bad)')}${stat('چھٹیاں', d.att.L || 0)}${stat('تنخواہ', rs(d.salary))}</div>` + tabs([['tasks', 'میرے ٹاسک'], ['leave', 'چھٹی کی درخواست'], ['pay', 'پے سلپ'], ['cmp', 'شکایت']], t);
+  if (t === 'leave') return top + `<form id="recF" data-kind="sleave" class="card" style="gap:8px"><div class="grid2"><label class="f">کب سے<input type="date" name="data.from" required value="${today()}"></label><label class="f">کب تک<input type="date" name="data.to" required value="${today()}"></label></div>
+    <label class="f">قسم<select name="data.type"><option>بیماری</option><option>ضروری کام</option><option>سالانہ</option><option>دیگر</option></select></label><label class="f">وجہ<textarea name="data.reason" required></textarea></label><button class="btn sm" type="submit">درخواست بھیجیں</button></form>
+    ${d.leaves.map(r => `<div class="row"><span class="t"><b class="num">${fmtD(r.data.from)} → ${fmtD(r.data.to)}</b><span>${esc(r.data.type || '')} · ${esc(r.data.reason || '')}</span></span>${stPill(r.status)}</div>`).join('')}`;
+  if (t === 'pay') return top + (d.payslips.map(p => `<div class="row"><span class="t"><b>${mName(p.month)}</b><span>ادا <span class="num">${fmtD(p.date)}</span></span></span><span class="acts"><b class="num">${rs(p.amount)}</b>${waImg(me.user.phone, 'payslip', { name: me.user.name, role: ROLE_NAME[role()], m: p.month, salary: d.salary, paid: p.amount, date: p.date }, '', 'سلپ دیکھیں')}</span></div>`).join('') || emptyBox('ابھی کوئی تنخواہ درج نہیں'));
+  if (t === 'cmp') return top + `<form id="recF" data-kind="complaint" class="card" style="gap:8px"><label class="f">عنوان *<input name="title" required></label><label class="f">تفصیل<textarea name="data.detail"></textarea></label><input type="hidden" name="data.from" value="${esc(me.user.name)}"><button class="btn sm" type="submit">شکایت بھیجیں</button></form>
+    ${cm.map(r => `<div class="row"><span class="t"><b>${esc(r.title)}</b><span>${esc(r.data.reply || '')}</span></span>${stPill(r.status)}</div>`).join('')}`;
+  return top + (tk.map(r => `<div class="row"><span class="t"><b>${r.status === 'done' ? '✓ ' : ''}${esc(r.title)}</b><span>آخری تاریخ <span class="num">${fmtD(r.date)}</span>${r.data.note ? ' · ' + esc(r.data.note) : ''}</span></span><span class="acts">${stPill(r.status)}${r.status !== 'done' ? `<button class="chip" data-act="recSt" data-k="task" data-id="${r.id}" data-v="done">مکمل</button>` : ''}</span></div>`).join('') || emptyBox('آپ کے ذمے کوئی ٹاسک نہیں'));
+},
+
+// ---------- teacher home ----------
+async tHome() {
+  const hr = new Date().getHours();
+  head(`${hr < 12 ? 'صبح بخیر' : hr < 17 ? 'دوپہر بخیر' : 'شام بخیر'}، ${me.user.name}`, longDate());
+  const [d, tk, ev, ann] = await Promise.all([GET('/api/hr/me').catch(() => ({ att: {}, leaves: [] })), GET('/api/rec/task').catch(() => []), GET('/api/rec/event').catch(() => []), GET('/api/announcements').catch(() => [])]);
+  const open = tk.filter(r => r.status !== 'done');
+  const T = [['att', 'حاضری لگائیں'], ['hw', 'ڈیلی ڈائری'], ['marks', 'نمبر درج کریں'], ['tt', 'ٹائم ٹیبل'], ['lms', 'آن لائن سبق'], ['exams2', 'ڈیٹ شیٹ'], ['library', 'لائبریری'], ['downloads', 'ڈاؤن لوڈ'], ['myDesk', 'چھٹی / پے سلپ'], ['inbox', 'درخواستیں'], ['ann', 'اعلانات'], ['reports', 'رپورٹس']].filter(([k]) => MENU.teacher.includes(k) || k === 'myDesk');
+  const pres = d.att.P || 0, tot = (d.att.P || 0) + (d.att.A || 0) + (d.att.L || 0);
+  return `<div class="grid4">${stat('میری حاضری', tot ? Math.round(pres / tot * 100) + '%' : '—', 'var(--good)', 'اس مہینے')}${stat('میرے ٹاسک', open.length, 'var(--c2)')}${stat('چھٹی کی درخواستیں', (d.leaves || []).filter(l => l.status === 'pending').length)}${stat('آنے والے ایونٹ', ev.filter(e => e.date >= today()).length, 'var(--c4)')}</div>
+  <div class="tiles">${T.map(([k, t]) => `<button class="tile" data-go="${k}">${icon(MOD[k][1])}<span>${t}</span></button>`).join('')}</div>
+  <div class="two">${open.length ? `<div class="card" style="gap:4px"><b style="font-size:14px">☑️ میرے ٹاسک</b>${open.slice(0, 5).map(r => `<div class="li"><span>${esc(r.title)}</span><button class="chip" data-act="recSt" data-k="task" data-id="${r.id}" data-v="done">مکمل</button></div>`).join('')}</div>` : ''}
+  <div class="card" style="gap:4px"><b style="font-size:14px">📢 اعلانات</b>${(ann || []).slice(0, 4).map(a => `<div class="li"><span>${esc(a.text)}</span><span class="note num">${fmtD(a.date)}</span></div>`).join('') || '<span class="note">کوئی نہیں</span>'}</div>
+  <div class="card" style="gap:4px"><b style="font-size:14px">📅 آنے والے</b>${ev.filter(e => e.date >= today()).slice(0, 4).map(e => `<div class="li"><span>${esc(e.title)}</span><span class="num">${fmtD(e.date)}</span></div>`).join('') || '<span class="note">کوئی نہیں</span>'}</div></div>`;
+},
+
+// ---------- parent extras ----------
+async pExam() {
+  head('ڈیٹ شیٹ');
+  const list = await GET('/api/rec/exam'), up = list.filter(r => r.date >= today()).sort((a, b) => a.date.localeCompare(b.date));
+  return up.map(r => `<div class="row"><span class="t"><b>${esc(r.data.subject)}</b><span>${esc(r.title)} · ${esc(r.data.time || '')}</span></span><b class="num">${fullD(r.date)}</b></div>`).join('') || emptyBox('ابھی کوئی ڈیٹ شیٹ نہیں');
+},
+async pLms() {
+  const t = P.tab || 'lessons';
+  head('آن لائن سبق');
+  const top = tabs([['lessons', 'سبق اور نوٹس'], ['quiz', 'ٹیسٹ']], t);
+  if (t === 'quiz') {
+    const list = await GET('/api/rec/quiz');
+    if (P.qz) {
+      const q = await GET('/api/rec/quiz/' + P.qz);
+      return top + `<form id="quizTake" data-id="${q.id}" class="card" style="gap:10px"><b style="font-size:15px">${esc(q.title)}</b>${(q.data.questions || []).map((x, i) => `<div class="card" style="gap:4px;background:var(--soft)"><b>${i + 1}. ${esc(x.q)}</b>${x.opts.filter(Boolean).map((o, j) => `<label style="display:flex;gap:8px;align-items:center"><input type="radio" name="q${i}" value="${j}" required style="width:auto;height:auto">${esc(o)}</label>`).join('')}</div>`).join('')}
+        <button class="btn" type="submit">جمع کروائیں</button></form>${P.score ? `<div class="card alert g"><b>نتیجہ: ${P.score}</b></div>` : ''}`;
+    }
+    return top + (list.map(r => `<button class="row" data-act="qzOpen" data-id="${r.id}"><span class="t"><b>🧪 ${esc(r.title)}</b><span>${esc(r.data.subject || '')} · ${(r.data.questions || []).length} سوال</span></span><span class="chip">حل کریں</span></button>`).join('') || emptyBox('ابھی کوئی ٹیسٹ نہیں'));
+  }
+  const list = await GET('/api/rec/lesson');
+  return top + (list.map(r => `<div class="card" style="gap:4px"><b>${{ video: '🎬', worksheet: '📝' }[r.data.type] || '📘'} ${esc(r.title)}</b><span class="note">${esc(r.data.subject || '')} · <span class="num">${fmtD(r.date)}</span></span>${r.data.body ? `<span style="white-space:pre-wrap">${esc(r.data.body)}</span>` : ''}<div class="acts">${r.data.link ? `<a class="chip" href="${esc(r.data.link)}" target="_blank" rel="noopener">لنک کھولیں</a>` : ''}${r.data.has_file ? `<button class="chip" data-act="fileGet" data-k="lesson" data-id="${r.id}">فائل</button>` : ''}</div></div>`).join('') || emptyBox('ابھی کوئی سبق نہیں'));
+},
+async pDown() {
+  head('ڈاؤن لوڈ');
+  const list = await GET('/api/rec/file');
+  return list.map(r => `<div class="row"><span class="t"><b>📄 ${esc(r.title)}</b><span>${esc(r.data.note || '')} · <span class="num">${fmtD(r.date)}</span></span></span>${r.data.has_file ? `<button class="chip" data-act="fileGet" data-k="file" data-id="${r.id}">ڈاؤن لوڈ</button>` : ''}</div>`).join('') || emptyBox('ابھی کوئی فائل نہیں');
+},
+async pComplaint() {
+  head('شکایت / تجویز');
+  const list = await GET('/api/rec/complaint');
+  return `<form id="recF" data-kind="complaint" class="card" style="gap:8px"><label class="f">عنوان *<input name="title" required></label><label class="f">قسم<select name="data.category"><option>تعلیم</option><option>ٹرانسپورٹ</option><option>فیس</option><option>عمارت / صفائی</option><option>دیگر</option></select></label>
+  <label class="f">تفصیل<textarea name="data.detail" required></textarea></label><input type="hidden" name="data.from" value="${esc(me.user.name)} (والدین)"><input type="hidden" name="data.phone" value="${esc(me.user.phone)}"><button class="btn sm" type="submit">بھیجیں</button></form>
+  ${list.map(r => `<div class="row"><span class="t"><b>${esc(r.title)}</b><span>${r.data.reply ? 'جواب: ' + esc(r.data.reply) : 'جواب کا انتظار'}</span></span>${stPill(r.status)}</div>`).join('')}`;
+},
+});
+
+// ---------- the new dashboard (top part) ----------
+const _dashOld = V.dash;
+if (NEWMODS) V.dash = async function () {
+  const [d2, old] = await Promise.all([GET('/api/dash2').catch(() => null), _dashOld()]);
+  if (!d2) return old;
+  const k = (c, big, lab, sub, ic) => `<div class="kpi" style="--k:var(${c})"><span class="ki">${icon(ic)}</span><b class="num">${big}</b><span>${lab}</span><i>${sub}</i></div>`;
+  const pct = d2.students.active ? Math.round(d2.att.present / d2.students.active * 100) : 0;
+  const cash = d2.cash.slice(-14);
+  const mx = Math.max(1, ...cash.map(c => Math.max(c.in, c.out)));
+  const cashSvg = cash.length ? `<svg viewBox="0 0 ${cash.length * 30} 120" class="cashc" preserveAspectRatio="none">${cash.map((c, i) => `<rect x="${i * 30 + 4}" y="${110 - c.in / mx * 100}" width="10" height="${c.in / mx * 100}" rx="3" fill="var(--c1)"/><rect x="${i * 30 + 16}" y="${110 - c.out / mx * 100}" width="10" height="${c.out / mx * 100}" rx="3" fill="var(--c4)"/>`).join('')}</svg><div class="li note"><span>● آمدن (فیس + دیگر)</span><span>● خرچ</span></div>` : '<div class="empty">اس مہینے ابھی کوئی لین دین نہیں</div>';
+  const quick = [['att', 'حاضری'], ['fees', 'فیس وصول'], ['stuForm', 'نیا داخلہ'], ['front', 'وزیٹر'], ['ann', 'اعلان'], ['marks', 'رزلٹ'], ['pos', 'فروخت'], ['reports', 'رپورٹس']];
+  const box = (t, rows) => `<div class="card" style="gap:2px"><b style="font-size:14px">${t}</b>${rows.map(([a, b, c]) => `<div class="li"><span>${a}</span><b class="num"${c ? ` style="color:${c}"` : ''}>${b}</b></div>`).join('')}</div>`;
+  const top = `<div class="kpis">${k('--c1', d2.students.active, 'طلبہ', `کل ${d2.students.total}`, 'users')}${k('--c2', d2.staff.n, 'اسٹاف', `اساتذہ ${d2.staff.teachers}`, 'teacher')}${k('--c3', d2.families.n, 'خاندان', `بہن بھائی ${d2.families.siblings}`, 'hr')}${k('--c4', rs(d2.fee.posted), 'اس مہینے فیس', mName(d2.month), 'file')}${k('--c3', rs(d2.fee.received), 'وصول', d2.fee.posted ? Math.round(d2.fee.received / d2.fee.posted * 100) + '%' : '—', 'cash')}${k('--bad', rs(d2.fee.receivable), 'باقی', `${d2.fee.defaulters} نادہندہ`, 'clock')}</div>
+  <div class="tiles">${quick.filter(([q]) => MOD[q] || q === 'stuForm').map(([q, t]) => `<button class="tile" data-go="${q}">${icon((MOD[q] || ['', 'users'])[1])}<span>${t}</span></button>`).join('')}</div>
+  <div class="dash3"><div class="card"><b style="font-size:14px">آمدن اور خرچ — پچھلے دن</b>${cashSvg}</div>
+  <div class="card" style="gap:4px"><b style="font-size:14px">آج</b><div class="li"><span>طلبہ حاضر</span><b class="num" style="color:var(--good)">${d2.att.present} / ${d2.students.active} (${pct}%)</b></div><div class="li"><span>اسٹاف حاضر</span><b class="num">${d2.staffAtt.present} / ${d2.staff.n}</b></div>
+    <div class="li"><span>آج کے وزیٹر</span><b class="num">${d2.visitorsToday}</b></div><div class="li"><span>کھلی شکایات</span><b class="num" style="color:var(--bad)">${d2.openComplaints}</b></div><div class="li"><span>آج کی فروخت</span><b class="num">${rs(d2.pos.salesToday)}</b></div></div>
+  <div class="card"><b style="font-size:14px">داخلے — مہینہ وار</b>${d2.admissions.length ? bars(d2.admissions, r => mShort(r.m), r => r.n) : '<div class="empty">ابھی ریکارڈ نہیں</div>'}</div></div>
+  <div class="dash4">${box('☑️ ٹاسک', d2.tasks.length ? d2.tasks.map(t => [esc(t.title), esc(t.who || 'ایڈمن')]) : [['کوئی باقی نہیں', '✓']])}
+  ${box('🚌 ٹرانسپورٹ', [['روٹ', d2.transport.routes], ['بس پر طلبہ', d2.transport.students], ['وین فیس باقی', d2.transport.unpaid, 'var(--bad)']])}
+  ${box('📖 لائبریری اور 🛍️ اسٹیشنری', [['جاری کتابیں', d2.library.issued], ['دیر سے', d2.library.overdue, 'var(--bad)'], ...d2.pos.low.slice(0, 2).map(x => ['کم اسٹاک: ' + esc(x.title), x.num, 'var(--bad)'])])}
+  ${box('📅 آنے والے', [...d2.events.map(e => [esc(e.title), fmtD(e.date)]), ...d2.exams.map(e => [esc(e.title), fmtD(e.date)]), ...(d2.birthdays.length ? [['🎂 سالگرہ', d2.birthdays.length]] : [])].slice(0, 5).concat(d2.events.length || d2.exams.length || d2.birthdays.length ? [] : [['کوئی نہیں', '']]))}</div>`;
+  return top + old;
+};
+// parent home: tiles to every section on top
+const _pHomeOld = V.pHome;
+if (NEWMODS) V.pHome = async function () {
+  const old = await _pHomeOld();
+  const T = [['pHw', 'ڈائری'], ['pResult', 'رزلٹ'], ['pFee', 'فیس'], ['pTT', 'ٹائم ٹیبل'], ['pExam', 'ڈیٹ شیٹ'], ['pLms', 'آن لائن سبق'], ['pDown', 'ڈاؤن لوڈ'], ['pLeave', 'چھٹی'], ['pMsg', 'پیغام'], ['pComplaint', 'شکایت']];
+  return `<div class="tiles ptiles">${T.map(([k, t]) => `<button class="tile" data-go="${k}">${icon(MOD[k][1])}<span>${t}</span></button>`).join('')}</div>` + (old || '');
+};
+
+// ---------- actions for the new screens ----------
+async function recSave(f, v) {
+  const kind = f.dataset.kind, body = { data: {} };
+  for (const [k, val] of Object.entries(v)) {
+    if (val instanceof File) { if (val.size) { if (val.size > 2.2 * 1024 * 1024) throw new Error('فائل 2 MB سے بڑی ہے'); const u = await fileToB64(val); body.data.b64 = u.split(',')[1]; body.data.mime = val.type || 'application/octet-stream'; body.data.fname = val.name; } continue; }
+    if (k.startsWith('data.')) body.data[k.slice(5)] = val; else body[k] = val;
+  }
+  if (kind === 'sleave') body.title = 'چھٹی';
+  // keep an existing file / fields when editing without choosing a new one
+  if (body.id) { try { const old = await GET(`/api/rec/${kind}/${body.id}`); body.data = { ...old.data, ...body.data }; } catch (e) {} }
+  await POST('/api/rec/' + kind, body);
+  P.form = null; toast('محفوظ ہو گیا'); render();
+}
+async function newModAct(a, b) {
+  const id = b.dataset.id, v = b.dataset.v;
+  switch (a) {
+    case 'tab': P = { tab: v }; render(); return true;
+    case 'formNew': P.form = 'new'; P.qs = null; render(); return true;
+    case 'formEdit': P.form = id; render(); window.scrollTo(0, 0); return true;
+    case 'formClose': P.form = null; render(); return true;
+    case 'recSt': await POST(`/api/rec/${b.dataset.k}/${id}/status`, { status: v }); toast('محفوظ'); render(); return true;
+    case 'recDel': if (armed !== 'rd' + id) { armed = 'rd' + id; render(); return true; } await DEL(`/api/rec/${b.dataset.k}/${id}`); armed = ''; toast('مٹا دیا'); render(); return true;
+    case 'hrM': P.m = v; render(); return true;
+    case 'hrPay': await POST('/api/salaries/pay', { user_id: +id, amount: +v, month: P.m || thisMonth() }); toast('تنخواہ ادا — کیش بک میں درج'); render(); return true;
+    case 'trPay': { const r = await POST('/api/transport/pay', { student_id: +id, month: P.m || thisMonth() }); toast('وین فیس وصول: ' + rs(r.amount)); render(); return true; }
+    case 'libRet': { const fine = prompt('جرمانہ (روپے) — نہ ہو تو 0', v || '0'); if (fine === null) return true; await POST('/api/lib/return', { id: +id, fine: +fine || 0 }); toast('کتاب واپس'); render(); return true; }
+    case 'posCat': P.cat = v; render(); return true;
+    case 'posAdd': { const it = P.items.find(i => i.id == id); if (it && (P.cart[id] || 0) < it.num) P.cart[id] = (P.cart[id] || 0) + 1; else toast('اسٹاک ختم'); render(); return true; }
+    case 'posDec': P.cart[id] = Math.max(0, (P.cart[id] || 0) - 1); render(); return true;
+    case 'posStock': { const q = prompt('کتنا اسٹاک آیا؟', '10'); if (!q) return true; await POST('/api/pos/stock', { id: +id, qty: +q }); toast('اسٹاک بڑھ گیا'); render(); return true; }
+    case 'posRc': go('posReceipt', { id }); return true;
+    case 'fileGet': { const r = await GET(`/api/rec/${b.dataset.k}/${id}`); if (!r.data.b64) { toast('فائل نہیں ملی'); return true; } const u = `data:${r.data.mime};base64,${r.data.b64}`;
+      if (window.zahiPhone?.saveFile) { await window.zahiPhone.saveFile(r.data.fname || 'file', r.data.b64, r.data.mime); return true; }
+      const aa = document.createElement('a'); aa.href = u; aa.download = r.data.fname || 'file'; document.body.appendChild(aa); aa.click(); aa.remove(); return true; }
+    case 'quizAddQ': collectQuiz(); P.qs.push({ q: '', opts: ['', '', '', ''], a: 0 }); render(); return true;
+    case 'qzOpen': P.qz = id; P.score = null; render(); return true;
+    case 'exName': P.ex = v; render(); return true;
+    case 'admit': { const ex = P.ex || [...document.querySelectorAll('.chips .chip.on')].map(x => x.textContent)[0]; const list = await GET('/api/rec/exam'); go('admitCards', { c: id, ex: ex || (list[0] || {}).title }); return true; }
+    case 'enqAdmit': { const r = (await GET('/api/rec/visitor')).find(x => x.id == id); go('stuForm', { pre: { name: '', father: r ? r.title : '', phone: r ? r.data.phone || '' : '' } }); return true; }
+  }
+  return false;
+}
+function collectQuiz() {
+  if (!P.qs) return;
+  document.querySelectorAll('[data-qi]').forEach(i => { const q = P.qs[+i.dataset.qi]; if (!q) return; if (i.dataset.qk) q.q = i.value; else q.opts[+i.dataset.qo] = i.value; });
+  P.qs.forEach((q, i) => { const c = document.querySelector(`[name=a${i}]:checked`); if (c) q.a = +c.value; });
+}
+async function newModSubmit(f, v) {
+  if (f.id === 'recF') { await recSave(f, v); return true; }
+  if (f.classList.contains('cmpF')) { await POST(`/api/rec/complaint/${f.dataset.id}/status`, { status: v.status, note: v.note }); toast('محفوظ'); render(); return true; }
+  switch (f.id) {
+    case 'trAssign': await POST('/api/transport/assign', v); toast('محفوظ'); render(); return true;
+    case 'libIssue': await POST('/api/lib/issue', v); toast('کتاب جاری ہو گئی'); P = { tab: 'issued' }; render(); return true;
+    case 'posF': { const items = Object.entries(P.cart).filter(([, q]) => q > 0).map(([id, qty]) => ({ id: +id, qty })); const r = await POST('/api/pos/sell', { items, student_id: v.student_id || null, discount: +v.discount || 0 }); P.cart = {}; P.items = null; toast('فروخت ہو گئی: ' + rs(r.total)); go('posReceipt', { id: r.id }); return true; }
+    case 'quizF': { collectQuiz(); const qs = P.qs.filter(q => q.q.trim() && q.opts.filter(Boolean).length >= 2); if (!qs.length) throw new Error('کم از کم ایک سوال اور دو جواب لکھیں'); await POST('/api/rec/quiz', { title: v.title, ref1: v.ref1, data: { subject: v.subject, questions: qs } }); P.form = null; P.qs = null; toast('ٹیسٹ محفوظ'); render(); return true; }
+    case 'quizTake': { const n = f.querySelectorAll('[name^=q]').length ? Math.max(...[...f.querySelectorAll('[name^=q]')].map(x => +x.name.slice(1))) + 1 : 0; const ans = Array.from({ length: n }, (_, i) => { const c = f.querySelector(`[name=q${i}]:checked`); return c ? +c.value : -1; }); const kk = await kid().catch(() => null); const r = await POST(`/api/quiz/${f.dataset.id}/attempt`, { answers: ans, student_id: kk ? kk.id : null }); P.score = `${r.score} / ${r.total}`; toast('نتیجہ: ' + P.score); render(); return true; }
+  }
+  return false;
+}
+
 const MENU0 = JSON.parse(JSON.stringify(MENU)), BOTTOM0 = JSON.parse(JSON.stringify(BOTTOM)), HOME0 = { ...HOME };
 const can = k => role() === 'admin' || (me?.user?.perms ? me.user.perms.includes(k) : false);
 async function loadMe() {
@@ -1193,7 +1671,8 @@ async function loadMe() {
   const r = role(), pm = me.user.perms;
   if (pm && (r === 'teacher' || r === 'accountant')) { // admin chose this user's modules
     const L = MENU0.admin.filter(k => pm.includes(k));
-    MENU[r] = [...L, 'password']; BOTTOM[r] = [...L.slice(0, 4), 'menu']; HOME[r] = L[0] || 'password';
+    const H = r === 'teacher' ? 'tHome' : 'accHome';
+    MENU[r] = [H, ...L.filter(k => k !== 'dash'), 'myDesk', 'password']; BOTTOM[r] = [H, ...L.filter(k => k !== 'dash').slice(0, 3), 'menu']; HOME[r] = H;
   }
 }
 async function busy(b, fn) {
@@ -1211,6 +1690,7 @@ document.addEventListener('click', e => {
   const twoTap = key => { if (armed === key) return true; armed = key; render(); return false; };
   if (!['delStu', 'delAnn', 'delT', 'delCls', 'unpay', 'delExp', 'delInc', 'toggleSchool', 'doRestore'].includes(a)) armed = '';
   busy(b, async () => {
+    if (await newModAct(a, b)) return;
     switch (a) {
       case 'retry': render(); break;
       case 'waimg': await sendNotice(id); break;
@@ -1310,6 +1790,7 @@ document.addEventListener('submit', e => {
   const f = e.target, v = Object.fromEntries(new FormData(f)), btn = f.querySelector('[type=submit]');
   if (f.classList.contains('slugf')) v.slug = v.slug || '';
   busy(btn, async () => {
+    if (await newModSubmit(f, v)) return;
     if (f.classList.contains('rpf')) { await POST(`/api/messages/${f.dataset.id}/reply`, v); toast('جواب بھیج دیا'); await refreshBadges(); render(); return; }
     if (f.classList.contains('salf')) { await POST('/api/teachers/' + f.dataset.id, v); toast('تنخواہ محفوظ'); return; }
     switch (f.id) {
