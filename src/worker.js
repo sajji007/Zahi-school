@@ -507,7 +507,7 @@ on('GET', '/api/backup', FIN, async ({ db, user }) => {
 
 // --- restore from a backup file (admin only, own school only). The app sends it in parts:
 // start (removes the school's current data), then rows table by table. Settings and logins are kept.
-const RESTORE_ORDER = ['classes', 'students', 'tests', 'marks', 'attendance', 'homework', 'fees', 'announcements', 'timetable', 'expenses', 'staff_att', 'leaves', 'messages', 'incomes'];
+const RESTORE_ORDER = ['classes', 'students', 'tests', 'marks', 'attendance', 'homework', 'fees', 'announcements', 'timetable', 'expenses', 'staff_att', 'leaves', 'messages', 'incomes', 'rec'];
 const colCache = {};
 async function cols(db, t) {
   if (!colCache[t]) colCache[t] = (await db.prepare(`PRAGMA table_info(${t})`).all()).results.map(c => c.name);

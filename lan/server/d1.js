@@ -44,8 +44,8 @@ class LocalD1 {
   async exec(q) { this.sql.exec(q); this.dirty('write'); }
   dirty(q) {
     if (/^\s*select/i.test(q)) return;
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.save(), 400);
+    // saved at most 0.4 s after the first unsaved change, even while writes keep coming
+    if (!this.timer) this.timer = setTimeout(() => this.save(), 400);
   }
   // Write to a temp file first, then swap, so a power cut never leaves a half-written database.
   save() {

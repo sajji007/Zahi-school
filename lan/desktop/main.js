@@ -57,7 +57,7 @@ async function pickUpdate() {
   try {
     const d = installUpdate(r.filePaths[0]);
     await dialog.showMessageBox(win, { type: 'info', message: `اپڈیٹ ${d.v} لگ گئی`, detail: (d.notes ? d.notes + '\n\n' : '') + 'پروگرام دوبارہ کھل رہا ہے۔ آپ کا ڈیٹا اور لائسنس محفوظ ہیں۔' });
-    app.isQuitting = true; app.relaunch(); app.exit(0);
+    app.isQuitting = true; saveNow(); app.relaunch(); app.exit(0);
   } catch (e) { dialog.showMessageBox(win, { type: 'error', message: 'اپڈیٹ نہیں لگ سکی', detail: e.message }); }
 }
 
@@ -66,7 +66,7 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 let win, srv, lic;
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
-app.on('second-instance', (e, argv) => { const z = argv.find(a => /\.zsu$/i.test(a)); if (z && win) { try { const d = installUpdate(z); dialog.showMessageBoxSync(win, { message: `اپڈیٹ ${d.v} لگ گئی`, detail: 'پروگرام دوبارہ کھل رہا ہے۔' }); app.isQuitting = true; app.relaunch(); app.exit(0); } catch (er) { dialog.showMessageBox(win, { type: 'error', message: 'اپڈیٹ نہیں لگ سکی', detail: er.message }); } return; } if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', (e, argv) => { const z = argv.find(a => /\.zsu$/i.test(a)); if (z && win) { try { const d = installUpdate(z); dialog.showMessageBoxSync(win, { message: `اپڈیٹ ${d.v} لگ گئی`, detail: 'پروگرام دوبارہ کھل رہا ہے۔' }); app.isQuitting = true; saveNow(); app.relaunch(); app.exit(0); } catch (er) { dialog.showMessageBox(win, { type: 'error', message: 'اپڈیٹ نہیں لگ سکی', detail: er.message }); } return; } if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 const dataDir = () => path.join(app.getPath('userData'), 'data');
 const backupDir = () => path.join(app.getPath('documents'), 'Zahi School Backup');
@@ -130,6 +130,9 @@ function open() {
       message: 'پروگرام بند کریں؟', detail: 'بند کرنے سے اسکول کے موبائل اس کمپیوٹر سے نہیں جڑ سکیں گے (وہ آف لائن چلتے رہیں گے)۔' });
     if (r !== 0) e.preventDefault(); else { app.isQuitting = true; dbBackup(); }
   });
+  // Windows shutting down / signing out: no question, just save
+  win.on('query-session-end', () => { app.isQuitting = true; saveNow(); });
+  win.on('session-end', () => { app.isQuitting = true; saveNow(); });
   const st = lic.status();
   if (st.ok) win.loadURL(ORIGIN + '/'); else showLicense();
 }
@@ -175,4 +178,7 @@ app.whenReady().then(async () => {
   dbBackup(); setInterval(() => dbBackup(), 6 * 3600 * 1000);
 });
 app.on('before-quit', () => { app.isQuitting = true; try { srv && srv.close(); } catch {} });
+// write the database to disk now (before a restart, Windows shutdown or sign-out)
+function saveNow() { try { srv && srv.db && srv.db.save(); } catch {} }
+process.on('exit', saveNow);
 app.on('window-all-closed', () => app.quit());

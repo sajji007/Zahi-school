@@ -59,11 +59,13 @@ export function registerModules({ on, json, fail, today, thisMonth, PERMS }) {
   const getCfg = async (db, sid, k, def) => { const r = await db.prepare('SELECT v FROM meta WHERE school_id = ? AND k = ?').bind(sid, k).first(); try { return r ? JSON.parse(r.v) : def; } catch { return def; } };
   const setCfg = (db, sid, k, v) => db.prepare('INSERT INTO meta (school_id, k, v) VALUES (?,?,?) ON CONFLICT(school_id, k) DO UPDATE SET v = excluded.v').bind(sid, k, JSON.stringify(v)).run();
   const ANYONE = ['admin', 'teacher', 'accountant', 'parent'];
+  // parents get the quiz without the right answers (scored on the server)
+  const hideAns = (u, r) => { if (u.role === 'parent' && r.kind === 'quiz' && Array.isArray(r.data.questions)) r.data = { ...r.data, questions: r.data.questions.map(({ a, ...q }) => q) }; return r; };
 
   // ---------- generic records ----------
   for (const [kind, K] of Object.entries(KINDS)) {
     on('GET', '/api/rec/' + kind, ANYONE, async ({ db, user, url }) => {
-      const full = allowed(user, K.read, K.perm);
+      const full = allowed(user, K.read, K.perm) && !(user.role === 'parent' && (K.parentClass || K.parentRef2));
       const q = url.searchParams, args = [user.school_id, kind];
       let sql = 'SELECT * FROM rec WHERE school_id = ? AND kind = ?';
       if (!full) {
@@ -83,17 +85,17 @@ export function registerModules({ on, json, fail, today, thisMonth, PERMS }) {
       sql += ' ORDER BY ' + (['item', 'book', 'route'].includes(kind) ? 'title' : 'date DESC, id DESC') + ' LIMIT ' + Math.min(+q.get('limit') || 500, 2000);
       const { results } = await db.prepare(sql).bind(...args).all();
       // the file itself is fetched separately, lists stay light
-      return json(results.map(parse).map(r => { if (r.data && r.data.b64) { r.data = { ...r.data, b64: undefined, has_file: true }; } return r; }));
+      return json(results.map(parse).map(r => { if (r.data && r.data.b64) { r.data = { ...r.data, b64: undefined, has_file: true }; } return hideAns(user, r); }));
     });
     on('GET', '/api/rec/' + kind + '/:id', ANYONE, async ({ db, user, p }) => {
       const r = await db.prepare('SELECT * FROM rec WHERE id = ? AND school_id = ? AND kind = ?').bind(p.id, user.school_id, kind).first();
       if (!r) return fail('نہیں ملا', 404);
-      const full = allowed(user, K.read, K.perm);
+      const full = allowed(user, K.read, K.perm) && !(user.role === 'parent' && (K.parentClass || K.parentRef2));
       if (!full) {
         if (user.role === 'parent' && K.parentClass) { const kids = await kidsOf(db, user); if (r.ref1 && !kids.some(k => k.class_id === r.ref1)) return fail('نہیں ملا', 404); }
         else if (K.ownRef1 ? r.ref1 !== user.id : r.by_user !== user.id) return fail('نہیں ملا', 404);
       }
-      return json(parse(r));
+      return json(hideAns(user, parse(r)));
     });
     if (!K.write.length) continue;
     on('POST', '/api/rec/' + kind, ANYONE, async ({ db, user, body }) => {
@@ -230,7 +232,7 @@ export function registerModules({ on, json, fail, today, thisMonth, PERMS }) {
     const qz = await db.prepare("SELECT * FROM rec WHERE id = ? AND school_id = ? AND kind = 'quiz'").bind(p.id, user.school_id).first();
     if (!qz) return fail('ٹیسٹ نہیں ملا', 404);
     let sid = +body.student_id || null;
-    if (user.role === 'parent') { const kids = await kidsOf(db, user); if (!kids.some(k => k.id === sid)) sid = kids[0] ? kids[0].id : null; }
+    if (user.role === 'parent') { const kids = await kidsOf(db, user); const fit = kids.filter(k => !qz.ref1 || k.class_id === qz.ref1); if (!fit.some(k => k.id === sid)) sid = fit[0] ? fit[0].id : null; }
     if (!sid) return fail('طالب علم نہیں ملا');
     const qs = JSON.parse(qz.data || '{}').questions || [], ans = body.answers || [];
     const score = qs.reduce((a, q, i) => a + (+ans[i] === +q.a ? 1 : 0), 0);

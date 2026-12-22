@@ -1,4 +1,4 @@
-const APP_VERSION = '6.0';
+const APP_VERSION = '6.1';
 // ---- Language: Urdu (default) or English. English swaps every known Urdu phrase on screen as it appears. ----
 let LANG = (() => { try { return localStorage.getItem('zlang') || 'ur'; } catch (e) { return 'ur'; } })();
 let trRe = null;
@@ -391,13 +391,16 @@ async function restoreRun() {
   if (DESK) { prog('موجودہ ڈیٹا کا بیک اپ بن رہا ہے…'); await dailyBackup(true); }
   prog('واپس لایا جا رہا ہے… پروگرام بند نہ کریں');
   await POST('/api/restore/start', { school_id: b.school.id });
-  const order = ['classes', 'students', 'tests', 'marks', 'attendance', 'homework', 'fees', 'announcements', 'timetable', 'expenses', 'staff_att', 'leaves', 'messages', 'incomes'];
+  const order = ['classes', 'students', 'tests', 'marks', 'attendance', 'homework', 'fees', 'announcements', 'timetable', 'expenses', 'staff_att', 'leaves', 'messages', 'incomes', 'rec'];
   const total = order.reduce((a, t) => a + (b.tables[t] || []).length, 0) || 1; let done = 0;
   for (const t of order) {
     const rows = b.tables[t] || [];
-    for (let i = 0; i < rows.length; i += 200) {
-      await POST('/api/restore/rows', { table: t, rows: rows.slice(i, i + 200) });
-      done += Math.min(200, rows.length - i); prog(`واپس لایا جا رہا ہے… ${Math.round(done * 100 / total)}% — پروگرام بند نہ کریں`);
+    // parts of up to 200 rows and about 4 MB (records can carry small files)
+    for (let i = 0; i < rows.length;) {
+      let n = 0, size = 0;
+      while (i + n < rows.length && n < 200 && (n === 0 || size + JSON.stringify(rows[i + n]).length < 4e6)) { size += JSON.stringify(rows[i + n]).length; n++; }
+      await POST('/api/restore/rows', { table: t, rows: rows.slice(i, i + n) });
+      i += n; done += n; prog(`واپس لایا جا رہا ہے… ${Math.round(done * 100 / total)}% — پروگرام بند نہ کریں`);
     }
   }
   cacheClear(); await loadMe(); P.rsData = null;
@@ -1549,7 +1552,7 @@ async pLms() {
     const list = await GET('/api/rec/quiz');
     if (P.qz) {
       const q = await GET('/api/rec/quiz/' + P.qz);
-      return top + `<form id="quizTake" data-id="${q.id}" class="card" style="gap:10px"><b style="font-size:15px">${esc(q.title)}</b>${(q.data.questions || []).map((x, i) => `<div class="card" style="gap:4px;background:var(--soft)"><b>${i + 1}. ${esc(x.q)}</b>${x.opts.filter(Boolean).map((o, j) => `<label style="display:flex;gap:8px;align-items:center"><input type="radio" name="q${i}" value="${j}" required style="width:auto;height:auto">${esc(o)}</label>`).join('')}</div>`).join('')}
+      return top + `<form id="quizTake" data-id="${q.id}" class="card" style="gap:10px"><b style="font-size:15px">${esc(q.title)}</b>${(q.data.questions || []).map((x, i) => `<div class="card" style="gap:4px;background:var(--soft)"><b>${i + 1}. ${esc(x.q)}</b>${x.opts.map((o, j) => o ? `<label style="display:flex;gap:8px;align-items:center"><input type="radio" name="q${i}" value="${j}" required style="width:auto;height:auto">${esc(o)}</label>` : '').join('')}</div>`).join('')}
         <button class="btn" type="submit">جمع کروائیں</button></form>${P.score ? `<div class="card alert g"><b>نتیجہ: ${P.score}</b></div>` : ''}`;
     }
     return top + (list.map(r => `<button class="row" data-act="qzOpen" data-id="${r.id}"><span class="t"><b>🧪 ${esc(r.title)}</b><span>${esc(r.data.subject || '')} · ${(r.data.questions || []).length} سوال</span></span><span class="chip">حل کریں</span></button>`).join('') || emptyBox('ابھی کوئی ٹیسٹ نہیں'));
